@@ -471,7 +471,9 @@ def inspect_installed_test_disk(
         grub_cfg = root_mount / "boot" / "grub" / "grub.cfg"
         if not grub_cfg.is_file():
             raise RuntimeError("the installed root partition has no GRUB configuration")
-        grub_text = grub_cfg.read_text(errors="replace")
+        grub_text = run(
+            privileged_command([shutil.which("cat") or "cat", str(grub_cfg)])
+        ).stdout
         for expected in (
             "vmlinuz-virt",
             "Windows Boot Manager",
@@ -479,7 +481,10 @@ def inspect_installed_test_disk(
         ):
             if expected not in grub_text:
                 raise RuntimeError(f"the generated GRUB menu is missing {expected!r}")
-        fstab = (root_mount / "etc" / "fstab").read_text(errors="replace")
+        fstab_path = root_mount / "etc" / "fstab"
+        fstab = run(
+            privileged_command([shutil.which("cat") or "cat", str(fstab_path)])
+        ).stdout
         if "/boot/efi" not in fstab:
             raise RuntimeError("the installed system does not mount the existing ESP")
     finally:

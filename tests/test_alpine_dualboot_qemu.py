@@ -24,6 +24,17 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn(b"WINDOWS BOOT MANAGER", WINDOWS_SENTINEL)
         self.assertIn(b"EFI FALLBACK", FALLBACK_SENTINEL)
 
+    def test_qemu_host_inspection_reads_installed_files_with_privileged_cat(self):
+        harness = (Path(__file__).parents[1] / "tools/alpine/qemu_dualboot_smoke.py").read_text()
+        self.assertIn(
+            'privileged_command([shutil.which("cat") or "cat", str(grub_cfg)])',
+            harness,
+        )
+        self.assertIn(
+            'privileged_command([shutil.which("cat") or "cat", str(fstab_path)])',
+            harness,
+        )
+
     def test_qemu_test_scripts_have_valid_shell_syntax_and_check_both_loaders(self):
         for script in (TEST_INSTALLER, TEST_OPENRC):
             subprocess.run(
