@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import time as _time
 
 from lde.render.widgets import HitLayer
 
@@ -17,9 +18,13 @@ class State:
         self.width = 1280
         self.height = 720
         self.scale = 1.0
+        # Таймер локального сеанса нужен только для сценарного прощания; история
+        # не сохраняется и после перезапуска оболочки начинается заново.
+        self.session_started_at = _time.monotonic()
+        self.goodbye_elapsed_seconds = 0
 
         # Панели: какая из всплывающих открыта.
-        self.overlay: str | None = None  # None|appmenu|switcher|quick|calendar|settings
+        self.overlay: str | None = None  # None|appmenu|switcher|quick|calendar|settings|goodbye
         self.hover = None                 # id зоны нажатия под курсором
         self.pointer = (0, 0)
 
@@ -63,6 +68,7 @@ class State:
         self.store = PackageStore()
         self.store_query = ""
         self.store_category = "Все"
+        self.store_source = "all"
         self.store_scroll = 0
         self.store_rows: list = []
 
@@ -101,6 +107,10 @@ class State:
         self.toast_text = text or ""
         self.toast_until = (self.now.timestamp() + seconds) if text else 0.0
 
+    def session_elapsed_seconds(self) -> int:
+        """Время работы текущего процесса LDE без записи в настройки."""
+        return max(0, int(_time.monotonic() - self.session_started_at))
+
     # --- окна ------------------------------------------------------------
     def set_windows(self, windows, workspaces=None) -> None:
         self.windows = list(windows or [])
@@ -129,7 +139,8 @@ class State:
         if name == "store":
             self.store.refresh_installed()
             self.store_scroll = 0
-            self.store_rows = self.store.search(self.store_query, self.store_category)
+            self.store_rows = self.store.search(
+                self.store_query, self.store_category, self.store_source)
         elif name == "timezone":
             self.timezone_query = ""
             self.timezone_hover_country = None

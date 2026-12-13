@@ -26,7 +26,17 @@ mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
 mesa-vulkan-swrast vulkan-loader
 
 greetd greetd-openrc greetd-agreety pam-rundir
-firefox thunar mousepad xarchiver
+thunar mousepad xarchiver
+
+# Flatpak uses isolated runtimes; gcompat provides a separate but partial
+# glibc ABI compatibility layer for selected native binaries.
+flatpak gcompat
+
+# Audio, PulseAudio compatibility, Sway portals, and wlroots screen capture.
+pipewire pipewire-alsa pipewire-pulse wireplumber
+xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+# xdg-desktop-portal-wlr invokes grim for screenshots and slurp for selection.
+grim slurp
 "
 
 C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools"
@@ -37,7 +47,7 @@ C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools"
 C_OS_DUALBOOT_PACKAGES="blkid efibootmgr"
 
 C_OS_OPTIONAL_PACKAGES="
-falkon netsurf thunderbird aerc obs-studio
+firefox falkon netsurf thunderbird aerc
 dino nheko mumble weechat profanity irssi mpv wf-recorder
 mesa-vulkan-ati mesa-vulkan-intel mesa-vulkan-nouveau mesa-vulkan-virtio
 vulkan-tools

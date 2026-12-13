@@ -143,10 +143,9 @@ main() {
                 install_selected
                 ;;
             video)
-                choose_packages "Video tools" "Choose a small focused tool or the full streaming suite:" \
+                choose_packages "Video tools" "Choose a small focused tool; OBS Studio is available from Flathub in the installed LDE Store:" \
                     mpv "mpv — lightweight video player" off \
-                    wf-recorder "wf-recorder — lightweight Wayland screen recorder" off \
-                    obs-studio "OBS Studio — full streaming suite (larger install)" off || continue
+                    wf-recorder "wf-recorder — lightweight Wayland screen recorder" off || continue
                 install_selected
                 ;;
             opengl)

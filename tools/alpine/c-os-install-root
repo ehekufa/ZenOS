@@ -476,7 +476,8 @@ backup_live_state() {
         usr/local/bin/c-os-launcher usr/local/bin/c-os-app-center \
         usr/local/bin/c-os-installer usr/local/bin/c-os-lde-session \
         usr/local/sbin/c-os-install-root usr/local/sbin/c-os-live-session \
-        usr/local/sbin/c-os-user-session \
+        usr/local/sbin/c-os-user-session usr/local/sbin/c-os-sway-session \
+        etc/xdg/xdg-desktop-portal/sway-portals.conf \
         usr/share/applications/c-os-launcher.desktop \
         usr/share/applications/c-os-app-center.desktop \
         usr/share/applications/c-os-installer.desktop; do
@@ -788,7 +789,9 @@ EOF
         /usr/bin/lde-settings \
         /usr/bin/lde-timezone \
         /usr/local/bin/c-os-lde-session \
-        /usr/local/sbin/c-os-user-session
+        /usr/local/sbin/c-os-user-session \
+        /usr/local/sbin/c-os-sway-session \
+        /etc/xdg/xdg-desktop-portal/sway-portals.conf
     include_lbu_tree /usr/lib/lde
     include_lbu_tree "$layer_protocol_dir"
     include_lbu_tree "$xdg_shell_protocol_dir"

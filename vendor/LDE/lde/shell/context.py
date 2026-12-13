@@ -113,6 +113,8 @@ class Context:
 
     # --- действия панели ------------------------------------------------
     def _do_menu_toggle(self, data=None):
+        if self.state.overlay != "appmenu" and hasattr(self.apps, "reload"):
+            self.apps.reload()
         self.state.toggle_overlay("appmenu")
         return True
 
@@ -300,6 +302,16 @@ class Context:
         self.state.store_scroll = 0
         return True
 
+    def _do_store_source(self, source):
+        if source not in ("all", "apk", "flatpak"):
+            return False
+        self.state.store_source = source
+        self.state.store_category = "Все"
+        self.state.store_scroll = 0
+        self.state.store_rows = self.state.store.search(
+            self.state.store_query, self.state.store_category, source)
+        return True
+
     def _do_store_scroll(self, delta):
         self.state.store_scroll = max(0, self.state.store_scroll + int(delta))
         return True
@@ -339,6 +351,8 @@ class Context:
         return True
 
     def _do_menu_open(self, data=None):
+        if hasattr(self.apps, "reload"):
+            self.apps.reload()
         self.state.open_overlay("appmenu")
         return True
 
@@ -518,11 +532,31 @@ class Context:
         return self._report(self.actions.focus_window(con_id))
 
     def _do_power(self, action):
+        if action == "shutdown":
+            self.state.goodbye_elapsed_seconds = self.state.session_elapsed_seconds()
+            self.state.open_overlay("goodbye")
+            return True
         self.state.close_overlay()
         result = self.actions.power(action)
         if not result.ok:
             self.state.toast(result.message, 5.0)
         return result.ok
+
+    def _do_goodbye_stay(self, data=None):
+        self.state.close_overlay()
+        self.state.toast("Ура! Ещё немного побудем вместе.", 3.5)
+        return True
+
+    def _do_goodbye_confirm(self, data=None):
+        result = self.actions.power("shutdown")
+        if not result.ok:
+            self.state.toast(result.message, 5.0)
+            self.last_result = ("error", result.message)
+            # Диалог остаётся открытым: можно исправить причину и повторить.
+            return True
+        self.state.close_overlay()
+        self.last_result = ("ok", result.message)
+        return True
 
     def _do_installer_open(self, data=None):
         self.state.close_overlay()

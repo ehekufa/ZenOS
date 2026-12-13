@@ -555,7 +555,7 @@ class DeadButtonTests(LdeTestCase):
     def test_every_hit_has_handler(self):
         desktop = self.desktop()
         missing = set()
-        for overlay in (None, "appmenu", "quick", "calendar", "settings", "switcher"):
+        for overlay in (None, "appmenu", "quick", "calendar", "settings", "switcher", "goodbye"):
             desktop.state.overlay = overlay
             for hit in desktop._all_hits():
                 if not hasattr(desktop.ctx, "_do_" + hit.action.replace(".", "_")):

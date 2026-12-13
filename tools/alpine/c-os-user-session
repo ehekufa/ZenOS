@@ -12,8 +12,22 @@ if [ ! -d "$XDG_RUNTIME_DIR" ]; then
     printf '%s\n' "C_OS desktop: PAM did not create XDG_RUNTIME_DIR; check pam-rundir." >&2
     exit 1
 fi
+if [ -z "${HOME:-}" ]; then
+    printf '%s\n' "C_OS desktop: HOME is missing from the authenticated session." >&2
+    exit 1
+fi
+
 export XDG_RUNTIME_DIR
-export XDG_CURRENT_DESKTOP=LDE
+# Sway is the compositor; LDE remains the shell identity used by the menu.
+# The portal backend reads the first desktop ID to load sway-portals.conf.
+export XDG_CURRENT_DESKTOP=sway:LDE
 export XDG_SESSION_TYPE=wayland
 
-exec dbus-run-session sway --config /etc/sway/config
+XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+# Flatpak exports .desktop files outside applications/; expose both user and
+# system export roots so AppIndex and other XDG clients discover installed apps.
+XDG_DATA_DIRS="$XDG_DATA_HOME/flatpak/exports/share:/var/lib/flatpak/exports/share:$XDG_DATA_DIRS"
+export XDG_DATA_HOME XDG_DATA_DIRS
+
+exec dbus-run-session -- /usr/local/sbin/c-os-sway-session

@@ -5,6 +5,7 @@ ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 ALPINE_BRANCH=${ALPINE_BRANCH:-${ALPINE_VERSION}-stable}
 ISO_MAX_BYTES=${ISO_MAX_BYTES:-300000000}
+C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-1000000000}
 BUILD_ROOT=${C_OS_ALPINE_BUILD_ROOT:-$ROOT_DIR/build/alpine-c-os-$ALPINE_VERSION}
 export ALPINE_VERSION
 APORTS_DIR=$BUILD_ROOT/aports
@@ -24,6 +25,7 @@ if [ "${C_OS_ALPINE_IN_CONTAINER:-0}" != 1 ]; then
             --env "ALPINE_VERSION=$ALPINE_VERSION" \
             --env "ALPINE_BRANCH=$ALPINE_BRANCH" \
             --env "ISO_MAX_BYTES=$ISO_MAX_BYTES" \
+            --env "C_OS_BASE_MAX_BYTES=$C_OS_BASE_MAX_BYTES" \
             --env "C_OS_BUILD_UID=$(id -u)" \
             --env "C_OS_BUILD_GID=$(id -g)" \
             --env "C_OS_ALPINE_BUILD_ROOT=/work/build/alpine-c-os-$ALPINE_VERSION" \
@@ -66,6 +68,45 @@ apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" --cache
 apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" add \
     --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES \
     $C_OS_DISK_PACKAGES $C_OS_DUALBOOT_PACKAGES $C_OS_OPTIONAL_PACKAGES
+
+# Resolve and extract a separate target-root package set, then measure the
+# unpacked base rather than repository/download sizes. It includes the desktop,
+# kernel/boot tools, and dual-boot bootloader as a conservative package upper
+# bound; no user Flatpak apps or runtimes are installed here. The guard band in
+# the meter covers generated LDE files/configuration and filesystem metadata.
+case "$C_OS_BASE_MAX_BYTES" in
+    ''|*[!0-9]*)
+        echo "error: C_OS_BASE_MAX_BYTES must be a positive integer" >&2
+        exit 1
+        ;;
+esac
+[ "$C_OS_BASE_MAX_BYTES" -gt 0 ] || {
+    echo "error: C_OS_BASE_MAX_BYTES must be greater than zero" >&2
+    exit 1
+}
+base_measure_root=$(mktemp -d "$WORK_DIR/c-os-base-measure.XXXXXX")
+cleanup_base_measure() {
+    [ -z "${base_measure_root:-}" ] || rm -rf "$base_measure_root"
+}
+trap cleanup_base_measure EXIT
+mkdir -p "$base_measure_root/etc/apk/keys"
+cp "$APK_REPOSITORIES" "$base_measure_root/etc/apk/repositories"
+for apk_key in /etc/apk/keys/* /usr/share/apk/keys/x86_64/*; do
+    [ -f "$apk_key" ] || continue
+    cp -f "$apk_key" "$base_measure_root/etc/apk/keys/"
+done
+# Intentional word splitting: these are fixed package IDs from the reviewed
+# manifest. --no-scripts prevents post-install hooks touching the build host.
+# shellcheck disable=SC2086
+apk --arch x86_64 --root "$base_measure_root" \
+    --cache-dir "$APK_CACHE_DIR" add --initdb --no-scripts --no-progress \
+    alpine-base $C_OS_DESKTOP_PACKAGES $C_OS_DISK_PACKAGES \
+    $C_OS_DUALBOOT_PACKAGES
+python3 "$ROOT_DIR/tools/alpine/measure-base-size.py" \
+    --root "$base_measure_root" --limit-bytes "$C_OS_BASE_MAX_BYTES"
+cleanup_base_measure
+base_measure_root=
+trap - EXIT
 
 # Keep modloop xz compression parallel on CI runners.
 MKSQUASHFS_PROCESSORS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || \
@@ -208,6 +249,17 @@ verify_apkovl() {
             return 1
         fi
     done
+    if ! tar -xOzf "$verify_archive" ./usr/local/sbin/c-os-sway-session | \
+        grep -Fq 'start_daemon pipewire-pulse'; then
+        echo "error: $verify_label is missing the installed PipeWire session helper" >&2
+        return 1
+    fi
+    if ! tar -xOzf "$verify_archive" \
+        ./etc/xdg/xdg-desktop-portal/sway-portals.conf | \
+        grep -Fq 'org.freedesktop.impl.portal.ScreenCast=wlr'; then
+        echo "error: $verify_label is missing the Sway portal backend configuration" >&2
+        return 1
+    fi
 }
 verify_apkovl "$apkovl_archive" "C_OS boot overlay"
 

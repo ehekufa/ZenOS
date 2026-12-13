@@ -21,6 +21,7 @@ from lde.shell.settings_panel import SettingsPanel
 from lde.shell.store_panel import StorePanel
 from lde.shell.timezone_panel import TimezonePanel
 from lde.shell.state import State
+from lde.shell.shutdown_buddy import ShutdownBuddyPanel
 from lde.shell.switcher import WindowSwitcher
 from lde.shell.toast import Toast
 from lde.shell.context import Context
@@ -65,6 +66,7 @@ class Desktop:
             "settings": SettingsPanel(self.ctx),
             "store": StorePanel(self.ctx),
             "timezone": TimezonePanel(self.ctx),
+            "goodbye": ShutdownBuddyPanel(self.ctx),
             "toast": Toast(self.ctx),
         }
         self.overlay_provider = overlay_provider  # callable() -> "switcher"|None
@@ -112,8 +114,8 @@ class Desktop:
             if overlay == "switcher":
                 # Затемнение всего экрана: поверхность на весь экран.
                 result.append(Surface("switcher", LAYER_OVERLAY, (0, 0, w, h), 0, True))
-            elif overlay == "settings":
-                result.append(Surface("settings", LAYER_OVERLAY, (0, 0, w, h), 0, True))
+            elif overlay in ("settings", "goodbye"):
+                result.append(Surface(overlay, LAYER_OVERLAY, (0, 0, w, h), 0, True))
             else:
                 result.append(Surface(overlay, LAYER_OVERLAY, box, 0, True))
         if self.state.toast_text:
@@ -141,7 +143,7 @@ class Desktop:
         self.ctx.begin_frame()
         if pane is None:
             return canvas
-        if key in ("switcher", "settings"):
+        if key in ("switcher", "settings", "goodbye"):
             # Эти панели рисуют затемнение на весь экран и карточку в центре.
             card = pane.rect(self.width, self.height)
             local = (card[0] - x0, card[1] - y0, card[2] - x0, card[3] - y0)

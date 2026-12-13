@@ -48,9 +48,9 @@ jobs:
             build/alpine-c-os-3.25/aports
             build/alpine-c-os-3.25/work
             build/alpine-c-os-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-${{ github.sha }}
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}
           restore-keys: |
-            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-
+            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-
 
       - name: Run Alpine helper tests
         run: make alpine-test
@@ -63,15 +63,15 @@ jobs:
       - name: Run vendored LDE regression tests
         run: make lde-test PYTHON="$RUNNER_TEMP/lde-test-venv/bin/python"
 
-      - name: Build Alpine-based C_OS image (300 MB maximum)
+      - name: Build Alpine-based C_OS image (300 MB ISO / 1 GB base estimate)
         id: build_alpine
-        timeout-minutes: 15
+        timeout-minutes: 20
         shell: bash
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/alpine-build.log"
           started=$SECONDS
-          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable 2>&1 | tee "$log"; then
+          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable C_OS_BASE_MAX_BYTES=1000000000 2>&1 | tee "$log"; then
             elapsed=$((SECONDS - started))
             echo "::notice title=Alpine ISO build duration::${elapsed}s for make alpine-iso"
             :
@@ -110,10 +110,26 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Report and re-check measured Alpine ISO size
+      - name: Report ISO size and re-check the C_OS size budgets
         id: size_check
         shell: bash
         run: |
+          base_line=$(grep -F 'Installed C_OS base estimate:' "$RUNNER_TEMP/alpine-build.log" | tail -n 1 || true)
+          if [[ -z "$base_line" ]]; then
+            echo "::error title=Missing C_OS base measurement::Build log did not report the package-tree estimate."
+            exit 1
+          fi
+          base_bytes=$(printf '%s\n' "$base_line" | sed -E 's/.*= ([0-9]+) bytes \(limit .*/\1/')
+          base_limit=1000000000
+          if [[ ! "$base_bytes" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid C_OS base measurement::$base_line"
+            exit 1
+          fi
+          printf 'C_OS base package-tree estimate: %s bytes (limit %s bytes).\n' "$base_bytes" "$base_limit"
+          if (( base_bytes > base_limit )); then
+            echo "::error title=C_OS base estimate exceeds size limit::$base_bytes > $base_limit bytes"
+            exit 1
+          fi
           iso=build/alpine-c-os-3.25/out/c_os-alpine.iso
           bytes=$(stat --printf='%s' "$iso")
           limit=300000000
@@ -124,9 +140,11 @@ jobs:
             exit 1
           fi
           {
-            echo '## Alpine ISO size'
+            echo '## C_OS size budgets'
             echo
-            echo "- File: $iso"
+            echo "- Base APK package-tree estimate: **$base_bytes bytes** (includes 64 MiB guard band)"
+            echo "- Base-system maximum: **$base_limit bytes**"
+            echo "- ISO file: $iso"
             echo "- Measured size: **$bytes bytes**"
             echo "- Maximum: **$limit bytes**"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -187,4 +205,4 @@ jobs:
             build/alpine-c-os-3.25/aports
             build/alpine-c-os-3.25/work
             build/alpine-c-os-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-${{ github.sha }}
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}

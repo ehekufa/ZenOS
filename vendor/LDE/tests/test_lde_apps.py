@@ -97,6 +97,36 @@ class AppIndexTests(LdeTestCase):
         index.reload()
         self.assertEqual(len(index.visible()), count + 1)
 
+    def test_user_flatpak_exports_are_indexed(self):
+        home = pathlib.Path(self.tmp.name) / "flatpak-home"
+        data_home = home / ".local" / "share"
+        export_dir = data_home / "flatpak" / "exports" / "share" / "applications"
+        export_dir.mkdir(parents=True)
+        (export_dir / "com.obsproject.Studio.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=OBS Studio\n"
+            "Exec=flatpak run com.obsproject.Studio\n",
+            encoding="utf-8",
+        )
+        with mock.patch.dict(os.environ, {
+            "HOME": str(home),
+            "XDG_DATA_HOME": str(data_home),
+            "XDG_DATA_DIRS": "/usr/local/share:/usr/share",
+            "LDE_APPLICATIONS_DIR": "",
+        }):
+            index = AppIndex()
+        app = index.get("com.obsproject.Studio")
+        self.assertIsNotNone(app)
+        self.assertEqual(app.name, "OBS Studio")
+        self.assertEqual(app.exec_line, "flatpak run com.obsproject.Studio")
+
+    def test_builtin_apps_survive_reloading_desktop_entries(self):
+        index = self.index()
+        builtin = App("c-os-store", "C_OS Store", exec_line="c-os-store")
+        index.set_builtin_apps([builtin])
+        index.reload()
+        self.assertIs(index.get("c-os-store"), builtin)
+        self.assertIsNotNone(index.get("firefox"))
+
     def test_builtin_apps_present(self):
         from lde.system.apps import builtin_apps
 

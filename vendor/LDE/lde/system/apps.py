@@ -16,6 +16,7 @@ DEFAULT_DIRS = (
     "/usr/local/share/applications",
     "/usr/share/applications",
     "/usr/local/share/flatpak/exports/share/applications",
+    "/var/lib/flatpak/exports/share/applications",
 )
 
 
@@ -87,6 +88,10 @@ def application_dirs() -> list[pathlib.Path]:
         os.path.expanduser("~"), ".local", "share"
     )
     dirs.append(os.path.join(data_home, "applications"))
+    # Flatpak user exports are a sibling of applications/, not below it.
+    # Include them explicitly as well as honoring XDG_DATA_DIRS set by the
+    # installed C_OS session.
+    dirs.append(os.path.join(data_home, "flatpak", "exports", "share", "applications"))
     data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
     for entry in data_dirs.split(":"):
         if entry:
@@ -257,13 +262,19 @@ class AppIndex:
 
     def __init__(self, dirs=None, apps=None):
         self._explicit_apps = apps
+        self._builtin_apps: list[App] = []
         self.dirs = [pathlib.Path(d) for d in (dirs or [])]
         self.apps: list[App] = []
         self.reload()
 
+    def set_builtin_apps(self, apps) -> None:
+        """Устанавливает служебные пункты, сохраняя их при повторном скане."""
+        self._builtin_apps = list(apps or [])
+        self.reload()
+
     def reload(self) -> None:
         if self._explicit_apps is not None:
-            self.apps = list(self._explicit_apps)
+            self.apps = [*self._builtin_apps, *self._explicit_apps]
             return
         seen: dict[str, App] = {}
         for directory in (self.dirs or application_dirs()):
@@ -281,7 +292,7 @@ class AppIndex:
                 seen.setdefault(app.app_id, app)
         apps = [a for a in seen.values() if not a.no_display]
         apps.sort(key=lambda a: (a.name.lower(), a.app_id))
-        self.apps = apps
+        self.apps = [*self._builtin_apps, *apps]
 
     def visible(self, show_hidden=False) -> list[App]:
         return [a for a in self.apps if show_hidden or not a.no_display]

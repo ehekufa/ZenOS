@@ -1,6 +1,9 @@
 import base64
+import os
 import re
 import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -15,6 +18,7 @@ LDE_SESSION = ROOT / "tools/alpine/c-os-lde-session"
 GUI_INSTALLER = ROOT / "tools/alpine/c-os-installer"
 ROOT_HELPER = ROOT / "tools/alpine/c-os-install-root"
 BUILD = ROOT / "tools/alpine/build-image.sh"
+BASE_SIZE_METER = ROOT / "tools/alpine/measure-base-size.py"
 SMOKE = ROOT / "tools/alpine/qemu_smoke.py"
 
 
@@ -254,12 +258,27 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "greetd-openrc",
             "greetd-agreety",
             "pam-rundir",
-            "firefox",
             "thunar",
             "mousepad",
             "xarchiver",
+            "flatpak",
+            "gcompat",
+            "pipewire",
+            "pipewire-alsa",
+            "pipewire-pulse",
+            "wireplumber",
+            "xdg-desktop-portal",
+            "xdg-desktop-portal-wlr",
+            "xdg-desktop-portal-gtk",
+            "grim",
+            "slurp",
         ):
             self.assertIn(package, desktop_packages)
+        self.assertNotIn("firefox", desktop_packages)
+        self.assertIn("firefox", package_set("C_OS_OPTIONAL_PACKAGES"))
+        self.assertNotIn("obs-studio", package_set("C_OS_OPTIONAL_PACKAGES"))
+        self.assertNotIn("steam", desktop_packages)
+        self.assertNotIn("steam", package_set("C_OS_OPTIONAL_PACKAGES"))
         for package in ("plasma-desktop-meta", "sddm", "discover", "waybar", "wofi"):
             self.assertNotIn(package, desktop_packages)
 
@@ -271,6 +290,11 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("$C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES", build_script)
         self.assertIn("$C_OS_DISK_PACKAGES $C_OS_DUALBOOT_PACKAGES $C_OS_OPTIONAL_PACKAGES", build_script)
         self.assertIn('add \\\n    --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES', build_script)
+        self.assertIn('C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-1000000000}', build_script)
+        self.assertIn('alpine-base $C_OS_DESKTOP_PACKAGES', build_script)
+        self.assertIn('$C_OS_DISK_PACKAGES', build_script)
+        self.assertIn('measure-base-size.py', build_script)
+        self.assertIn('C_OS_BASE_MAX_BYTES', (ROOT / "Makefile").read_text())
 
         helper = ROOT_HELPER.read_text()
         self.assertIn('. "$PACKAGE_LIST"', helper)
@@ -286,7 +310,16 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             self.assertIn(service, helper)
         self.assertIn('before greetd', helper)
         self.assertIn('command = "agreety --cmd /usr/local/sbin/c-os-user-session"', helper)
-        self.assertIn('exec dbus-run-session sway --config /etc/sway/config', session)
+        self.assertIn("export XDG_CURRENT_DESKTOP=sway:LDE", session)
+        self.assertIn("flatpak/exports/share", session)
+        self.assertIn("exec dbus-run-session -- /usr/local/sbin/c-os-sway-session", session)
+        session_services = (ROOT / "tools/alpine/c-os-sway-session").read_text()
+        self.assertIn("start_daemon pipewire", session_services)
+        self.assertIn("start_daemon wireplumber", session_services)
+        self.assertIn("start_daemon pipewire-pulse", session_services)
+        portal_config = "/etc/xdg/xdg-desktop-portal/sway-portals.conf"
+        self.assertIn(portal_config, helper)
+        self.assertIn("/usr/local/sbin/c-os-sway-session", helper)
         self.assertIn("include_lbu_tree /usr/lib/lde", helper)
         self.assertIn("include_lbu_tree \"$layer_protocol_dir\"", helper)
         self.assertIn("include_lbu_tree \"$xdg_shell_protocol_dir\"", helper)
@@ -313,6 +346,40 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "C_OS_OPTIONAL_PACKAGES",
         ):
             self.assertTrue(package_set(variable))
+
+
+class AlpineBaseSizeMeterTests(unittest.TestCase):
+    def test_meter_counts_payload_and_guard_band_and_enforces_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "root"
+            root.mkdir()
+            (root / "payload").write_bytes(b"12345")
+            os.symlink("payload", root / "link")
+
+            command = [
+                sys.executable,
+                str(BASE_SIZE_METER),
+                "--root",
+                str(root),
+                "--guard-band-bytes",
+                "11",
+            ]
+            passed = subprocess.run(
+                [*command, "--limit-bytes", "23"],
+                check=True,
+                text=True,
+                capture_output=True,
+            )
+            self.assertIn("12 package-tree bytes + 11 guard-band bytes = 23 bytes", passed.stdout)
+            self.assertIn("C_OS base size budget: passed", passed.stdout)
+
+            rejected = subprocess.run(
+                [*command, "--limit-bytes", "22"],
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(rejected.returncode, 1)
+            self.assertIn("estimate 23 exceeds the 22-byte limit", rejected.stderr)
 
 
 if __name__ == "__main__":

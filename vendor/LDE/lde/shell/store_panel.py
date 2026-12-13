@@ -1,13 +1,9 @@
 """«Магазин приложений» LDE.
 
-Экран в духе Microsoft Store, но полностью на оригинальной отрисовке LDE:
-слева — категории каталога, справа — карточки приложений с размером,
-кнопкой установки и честным статусом (очередь, установка, ошибка).
-Каталог локальный (``lde/system/store.py``), установка идёт через ``apk``
-в фоне и не блокирует интерфейс.
-
-Никаких поддельных прогресс-баров: пока apk работает, показывается
-неопределённое состояние и текст причины, если прав/сети нет.
+Слева — категории каталога, справа — карточки и честный статус установки.
+Переключатель источника разделяет небольшие Alpine APK и приложения Flathub.
+Транзакции идут в фоне; прогресс остаётся неопределённым, пока backend не
+предоставляет достоверные проценты.
 """
 
 from __future__ import annotations
@@ -16,7 +12,8 @@ from lde.render import widgets
 from lde.render.canvas import Canvas
 from lde.system import store as store_mod
 
-CARD_H = 104
+CARD_H = 120
+CARD_GAP = 8
 
 
 class StorePanel:
@@ -63,8 +60,27 @@ class StorePanel:
         canvas.text((title_x, y0 + pad + P(4)), "Магазин приложений",
                     min(theme.metric("font_large"), P(24)), theme.color("text"), bold=True)
         canvas.text((title_x, y0 + pad + P(4) + P(26)),
-                    "Установка через apk · каталог Alpine v3.25",
+                    "Alpine APK и крупные приложения Flathub · без предустановки",
                     theme.metric("font_small"), theme.color("text_faint"))
+
+        # Фильтр источника: Flatpak и APK используют разные пространства
+        # установки и разные правила доступности.
+        source_specs = (("all", "Все", 44), (store_mod.APK, "APK", 50),
+                        (store_mod.FLATPAK, "Flathub", 72))
+        source_gap = P(5)
+        source_widths = [P(width) for _source, _label, width in source_specs]
+        source_x = x0 + pad
+        source_y = y0 + pad + head_h
+        source_h = P(26)
+        for (source, label, _width), source_w in zip(source_specs, source_widths):
+            source_box = (source_x, source_y, source_x + source_w, source_y + source_h)
+            widgets.pill(canvas, source_box, theme, label,
+                         size=theme.metric("font_small"),
+                         active=state.store_source == source,
+                         hovered=_hover(ctx, "store.source", source), padding=7)
+            ctx.hit(source_box, "store.source", source, hits=layer)
+            source_x += source_w + source_gap
+
         # Красный кружок закрытия — как у остальных карточек LDE.
         close_r = P(7)
         close_cy = y0 + pad + close_r + P(4)
@@ -80,7 +96,7 @@ class StorePanel:
         ctx.hit((close_cx - P(12), close_cy - P(12), close_cx + P(12), close_cy + P(12)),
                 "store.close", None, hits=layer)
 
-        search_top = y0 + pad + head_h
+        search_top = source_y + source_h + P(7)
         search_h = P(38)
         search_box = (x0 + pad, search_top, x1 - pad, search_top + search_h)
         canvas.rounded(search_box, P(11), theme.color("surface_sunken"))
@@ -89,7 +105,7 @@ class StorePanel:
                     theme.color("text_dim"), 1.9)
         query = state.store_query
         text_x = search_box[0] + P(36)
-        label = query or "Поиск: монтаж, звук, графика…"
+        label = query or "Поиск: Steam, OBS, монтаж, звук…"
         canvas.text((text_x, (search_box[1] + search_box[3]) / 2), label,
                     theme.metric("font_ui"),
                     theme.color("text") if query else theme.color("text_faint"),
@@ -133,10 +149,12 @@ class StorePanel:
         list_x1 = x1 - pad
         list_top = cat_top
         list_bottom = status_y - P(10)
-        items = store.search(state.store_query, state.store_category)
+        items = store.search(
+            state.store_query, state.store_category, state.store_source)
         state.store_rows = list(items)
 
-        visible = max(1, int((list_bottom - list_top) // P(CARD_H + 10)))
+        visible = max(1, int((list_bottom - list_top + P(CARD_GAP))
+                             // P(CARD_H + CARD_GAP)))
         count = len(items)
         state.store_ensure_visible(visible, count)
         first = min(state.store_scroll, max(0, count - 1))
@@ -156,7 +174,7 @@ class StorePanel:
             index = first + slot
             if index >= count:
                 break
-            cy0 = list_top + slot * P(CARD_H + 8)
+            cy0 = list_top + slot * P(CARD_H + CARD_GAP)
             self._render_card(canvas, layer, items[index], list_x0, cy0,
                               list_x1 - list_x0, P(CARD_H), theme)
 
@@ -192,32 +210,46 @@ class StorePanel:
         canvas.ellipsized((text_x, y0 + P(16) + name_size + P(4)), item.summary,
                           theme.metric("font_small"), theme.color("text_dim"),
                           x1 - text_x - P(12))
-        meta = f"{item.category} · {store_mod.size_text(item.installed_mb)}"
+        size = store_mod.size_text(item.installed_mb)
+        source = store_mod.SOURCE_LABELS.get(item.backend, item.backend)
+        meta = f"{item.category} · {source} · {size}"
         meta_y = y0 + P(16) + name_size + P(6) + theme.metric("font_small")
         canvas.text((text_x, meta_y), meta,
                     max(9, theme.metric("font_small") - 1), theme.color("text_faint"))
+        # Flatpak refs are deliberately shown as opaque application IDs in
+        # the card and passed unchanged to `flatpak run` by PackageStore.
+        action_left = x1 - P(12) - P(104)
+        detail_y = meta_y + P(17)
+        detail_width = max(1, action_left - text_x - P(10))
+        note_y = detail_y
+        if item.backend == store_mod.FLATPAK:
+            canvas.ellipsized(
+                (text_x, detail_y), f"ID: {item.package}",
+                max(9, theme.metric("font_small") - 1),
+                theme.color("text_faint"), detail_width,
+            )
+            note_y += P(16)
         if item.note:
             # Подпись тянется до кнопки действия, но не залезает под неё.
-            note_w = (x1 - P(12) - P(104)) - text_x - P(10)
-            canvas.ellipsized((text_x, meta_y + P(17)), item.note,
+            canvas.ellipsized((text_x, note_y), item.note,
                               max(9, theme.metric("font_small") - 1),
-                              theme.with_alpha("text", 120), max(60, note_w))
+                              theme.with_alpha("text", 120), detail_width)
 
         # Кнопка действия и её честный статус.
-        action_box = (x1 - P(12) - P(104), y1 - P(12) - P(30),
+        action_box = (action_left, y1 - P(12) - P(30),
                       x1 - P(12), y1 - P(12))
         self._render_action(canvas, layer, item, entry, action_box, theme)
         if entry.status in (store_mod.QUEUED, store_mod.INSTALLING, store_mod.REMOVING):
             bar = (x0 + P(12), y1 - P(9), x1 - P(12), y1 - P(6))
             canvas.rounded(bar, P(2), theme.with_alpha("text", 22))
-            # Индикатор неопределённый: apk не отдаёт проценты, и мы их не выдумываем.
+            # Проценты неизвестны: ни один backend не сообщает достоверный прогресс.
             span = (bar[2] - bar[0]) * 0.34
             phase = (self.ctx.state.now.microsecond / 1000000.0)
             offset = abs((phase * 2) % 2 - 1) * (bar[2] - bar[0] - span)
             canvas.accent_gradient((bar[0] + offset, bar[1],
                                     bar[0] + offset + span, bar[3]), P(2), theme)
         elif entry.status == store_mod.FAILED:
-            canvas.ellipsized((x0 + P(12), y1 - P(10)), entry.detail or "ошибка apk",
+            canvas.ellipsized((x0 + P(12), y1 - P(10)), entry.detail or "ошибка установки",
                               max(9, theme.metric("font_small") - 1),
                               theme.color("danger"), w - P(24), anchor="ls")
         ctx.hit((x0, y0, x1, y1), "store.card", item.app_id, hits=layer)
@@ -248,7 +280,7 @@ class StorePanel:
             canvas.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), text,
                         theme.metric("font_small"), theme.color("text_dim"), anchor="mm")
             return
-        available, _reason = self.ctx.state.store.can_install()
+        available, _reason = self.ctx.state.store.can_install(item.app_id)
         if not available and action == "store.install":
             # Кнопка не врёт: она приглушена, а клик объясняет причину тостом.
             canvas.rounded(box, (box[3] - box[1]) / 2, theme.with_alpha("text", 16))
@@ -275,27 +307,39 @@ class StorePanel:
         ctx = self.ctx
         P = theme.px
         store = ctx.state.store
-        ok, reason = store.can_install()
-        if ok:
-            text = "Пакеты ставятся штатным apk · интернет нужен только при установке"
-            color = theme.color("text_faint")
+        source = ctx.state.store_source
+        if source == store_mod.APK:
+            ok, reason = store.can_install_backend(store_mod.APK)
+            text = ("Alpine APK: системная установка · зависимости не включены"
+                    if ok else f"APK недоступен: {reason}")
+        elif source == store_mod.FLATPAK:
+            ok, reason = store.can_install_backend(store_mod.FLATPAK)
+            text = ("Flathub: установка в профиль пользователя · runtimes отдельно"
+                    if ok else f"Flathub недоступен: {reason}")
         else:
-            short = {
-                "apk не найден — установка возможна только в Alpine":
-                    "apk не найден: это не Alpine Linux",
-                "нужны права root (doas/sudo) для установки пакетов":
-                    "нужны права root (doas или sudo)",
-            }.get(reason, reason)
-            text = f"Установка недоступна: {short}"
-            color = theme.color("warn")
+            apk_ok, _apk_reason = store.can_install_backend(store_mod.APK)
+            flatpak_ok, _flatpak_reason = store.can_install_backend(store_mod.FLATPAK)
+            ok = apk_ok or flatpak_ok
+            if apk_ok and flatpak_ok:
+                text = "APK: системно · Flathub: в профиль пользователя"
+            elif apk_ok:
+                text = "Alpine APK доступен · Flatpak установится после установки C_OS на диск"
+            elif flatpak_ok:
+                text = "Flathub доступен в профиле пользователя · Alpine APK недоступен"
+            else:
+                text = "Установка недоступна: проверьте APK, права и Flatpak"
+        color = theme.color("text_faint") if ok else theme.color("warn")
         canvas.ellipsized((x0, y), text, theme.metric("font_small"), color,
                           (x1 - x0) * 0.62)
         count = store.installed_count()
         size = store.installed_size_mb()
-        if count:
-            summary = f"{count} из {len(store_mod.CATALOG)} · ~{size:.1f} МБ"
+        if count and size:
+            summary = (f"{count}/{len(store_mod.CATALOG)} установлено · "
+                       f"APK без зависимостей ≈{size:.1f} МБ")
+        elif count:
+            summary = f"{count}/{len(store_mod.CATALOG)} установлено"
         else:
-            summary = f"{len(store_mod.CATALOG)} приложений в каталоге"
+            summary = f"{len(store_mod.CATALOG)} приложений"
         canvas.text((x1, y + P(1)), summary, theme.metric("font_small"),
                     theme.color("text_dim"), anchor="ra")
 

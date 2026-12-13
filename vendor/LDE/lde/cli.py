@@ -33,7 +33,7 @@ def build_components(settings: Settings, sway=None, apps=None):
                 pass
     if apps is None:
         discovered = AppIndex()
-        discovered.apps = builtin_apps() + discovered.apps
+        discovered.set_builtin_apps(builtin_apps())
         apps = discovered
     actions = Actions(settings, sway, apps)
     return actions, apps, sway

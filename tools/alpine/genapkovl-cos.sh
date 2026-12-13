@@ -18,6 +18,7 @@ mkdir -p \
     "$tmp/etc/apk" \
     "$tmp/etc/network" \
     "$tmp/etc/sway" \
+    "$tmp/etc/xdg/xdg-desktop-portal" \
     "$tmp/etc/init.d" \
     "$tmp/etc/runlevels" \
     "$tmp/usr/local/bin" \
@@ -90,6 +91,15 @@ EOF
 cat > "$tmp/etc/sway/c-os-installer.conf" <<'EOF'
 include /etc/sway/config
 exec c-os-installer
+EOF
+
+# Prefer the wlroots portal for screen capture and GTK for file chooser and
+# other interfaces. c-os-user-session exports XDG_CURRENT_DESKTOP=sway:LDE.
+cat > "$tmp/etc/xdg/xdg-desktop-portal/sway-portals.conf" <<'EOF'
+[preferred]
+default=gtk
+org.freedesktop.impl.portal.Screenshot=wlr
+org.freedesktop.impl.portal.ScreenCast=wlr
 EOF
 
 # Install the existing upstream LDE source tree and its generated Sway bindings.
@@ -179,6 +189,8 @@ install -m 0755 "$REPO_ROOT/tools/alpine/c-os-live-session" \
     "$tmp/usr/local/sbin/c-os-live-session"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-user-session" \
     "$tmp/usr/local/sbin/c-os-user-session"
+install -m 0755 "$REPO_ROOT/tools/alpine/c-os-sway-session" \
+    "$tmp/usr/local/sbin/c-os-sway-session"
 
 cat > "$tmp/usr/share/applications/c-os-launcher.desktop" <<'EOF'
 [Desktop Entry]

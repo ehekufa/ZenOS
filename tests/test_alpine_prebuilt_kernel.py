@@ -49,15 +49,20 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
 
         self.assertIn('      - "vendor/LDE/**"', workflow)
         self.assertIn("make lde-test PYTHON=", workflow)
+        self.assertIn("C_OS_BASE_MAX_BYTES=1000000000", workflow)
+        self.assertIn("Installed C_OS base estimate:", workflow)
+        self.assertIn("Base APK package-tree estimate", workflow)
         self.assertIn("build/alpine-c-os-3.25/aports", workflow)
         self.assertIn("build/alpine-c-os-3.25/apk-cache", workflow)
         self.assertIn("build/alpine-c-os-3.25/work", workflow)
         for image_input in (
+            "tools/alpine/measure-base-size.py",
             "tools/alpine/c-os-installer",
             "tools/alpine/c-os-install-root",
             "tools/alpine/c-os-live-session",
             "tools/alpine/c-os-lde-session",
             "tools/alpine/c-os-user-session",
+            "tools/alpine/c-os-sway-session",
             "tools/alpine/c-os-packages.sh",
             "tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml",
             "vendor/LDE/**",
