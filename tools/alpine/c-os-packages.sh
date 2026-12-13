@@ -9,6 +9,7 @@ iproute2-minimal blkid iw wireless-regdb
 
 dbus dbus-openrc doas dialog zenity
 networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi
+eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc
 wpa_supplicant
 foot xwayland
 mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
@@ -25,6 +26,7 @@ python3 py3-cffi py3-pillow py3-wayland font-dejavu
 
 dbus dbus-openrc
 networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi
+eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc
 wpa_supplicant wireless-regdb iw linux-firmware
 seatd seatd-openrc sway swayidle swaylock foot xwayland
 mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm

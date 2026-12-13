@@ -62,6 +62,10 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "alpine-conf",
             "blkid",
             "iproute2-minimal",
+            "eudev",
+            "eudev-openrc",
+            "udev-init-scripts",
+            "udev-init-scripts-openrc",
             "networkmanager",
             "networkmanager-openrc",
             "networkmanager-cli",
@@ -109,11 +113,14 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         for package in (
             "dbus", "foot", "seatd", "sway", "zenity", "networkmanager",
             "networkmanager-openrc", "networkmanager-tui", "networkmanager-wifi",
+            "eudev", "eudev-openrc", "udev-init-scripts", "udev-init-scripts-openrc",
             "wpa_supplicant",
         ):
             self.assertIn(package, live_packages)
         self.assertIn("rc_add networkmanager default", overlay)
         self.assertIn("rc_add dbus default", overlay)
+        self.assertIn("for service in devfs dmesg modloop udev udev-trigger udev-settle; do", overlay)
+        self.assertIn("rc_add udev-postmount default", overlay)
         self.assertIn("Network Connections", overlay)
 
     def test_overlay_installs_existing_lde_and_generates_layer_shell_binding(self):
@@ -299,6 +306,10 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "py3-pillow",
             "font-dejavu",
             "sway",
+            "eudev",
+            "eudev-openrc",
+            "udev-init-scripts",
+            "udev-init-scripts-openrc",
             "networkmanager-openrc",
             "networkmanager-cli",
             "networkmanager-tui",

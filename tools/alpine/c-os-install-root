@@ -732,7 +732,7 @@ EOF
         fail "the live console configuration is missing; reboot from the current ZenOS ISO"
     sed -i 's@^tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1$@# tty1 is managed by greetd@' /etc/inittab
 
-    mkdir -p /etc/greetd /etc/runlevels/default
+    mkdir -p /etc/greetd /etc/runlevels/default /etc/runlevels/sysinit
     cat > /etc/greetd/config.toml <<'EOF'
 [terminal]
 vt = 1
@@ -743,17 +743,21 @@ user = "greetd"
 EOF
     chmod 0644 /etc/greetd/config.toml
 
-    # NetworkManager, seatd, and greetd are enabled on the installed system.
-    # The DHCP serial-status helper is live-image-only.
+    # eudev owns hardware discovery; NetworkManager, seatd, and greetd are
+    # enabled on the installed system. The DHCP status helper is live-only.
     rm -f /etc/network/interfaces
     rm -f \
+        /etc/runlevels/sysinit/mdev \
+        /etc/runlevels/sysinit/hwdrivers \
         /etc/runlevels/default/networking \
         /etc/runlevels/default/c-os-network-status \
         /etc/init.d/c-os-network-status \
         /etc/sway/c-os-installer.conf
-    for service in dbus networkmanager c-os-networkmanager seatd greetd; do
-        # Services absent from the live package set are created by target APK
-        # packages; preserve their runlevel links in the Alpine overlay.
+    for service in udev udev-trigger udev-settle; do
+        ln -snf "/etc/init.d/$service" "/etc/runlevels/sysinit/$service"
+    done
+    for service in dbus udev-postmount networkmanager seatd greetd; do
+        # Ensure each installed-system service is enabled in the persisted overlay.
         ln -snf "/etc/init.d/$service" "/etc/runlevels/default/$service"
     done
 
@@ -801,11 +805,13 @@ EOF
         /etc/inittab \
         /etc/greetd/config.toml \
         /etc/init.d/c-os-home \
-        /etc/init.d/c-os-networkmanager \
         "$home_setup_link" \
+        /etc/runlevels/sysinit/udev \
+        /etc/runlevels/sysinit/udev-trigger \
+        /etc/runlevels/sysinit/udev-settle \
         /etc/runlevels/default/dbus \
+        /etc/runlevels/default/udev-postmount \
         /etc/runlevels/default/networkmanager \
-        /etc/runlevels/default/c-os-networkmanager \
         /etc/runlevels/default/seatd \
         /etc/runlevels/default/greetd \
         /usr/share/applications/zenos-network.desktop \

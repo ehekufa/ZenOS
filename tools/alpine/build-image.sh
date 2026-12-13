@@ -277,17 +277,28 @@ verify_apkovl() {
         echo "error: $verify_label is missing its automatic Ethernet DHCP profile" >&2
         return 1
     fi
-    if ! tar -xOzf "$verify_archive" \
-        ./etc/init.d/c-os-networkmanager | grep -Fq 'nmcli device set'; then
-        echo "error: $verify_label is missing its NetworkManager device-management service" >&2
+    if ! tar -xOzf "$verify_archive" ./etc/inittab | \
+        grep -Fq 'rc-update delete mdev sysinit'; then
+        echo "error: $verify_label does not disable mdev before starting eudev" >&2
         return 1
     fi
+    for verify_service in udev udev-trigger udev-settle; do
+        if ! tar -tzf "$verify_archive" | \
+            grep -Fxq "./etc/runlevels/sysinit/$verify_service"; then
+            echo "error: $verify_label does not enable the eudev $verify_service service" >&2
+            return 1
+        fi
+    done
     if ! tar -tzf "$verify_archive" | \
-        grep -Fxq './etc/runlevels/default/c-os-networkmanager'; then
-        echo "error: $verify_label does not enable its NetworkManager device-management service" >&2
+        grep -Fxq './etc/runlevels/default/udev-postmount'; then
+        echo "error: $verify_label does not enable the eudev postmount service" >&2
         return 1
     fi
-    for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do
+    for verify_package in \
+        dbus eudev eudev-openrc udev-init-scripts udev-init-scripts-openrc \
+        foot seatd sway zenity networkmanager networkmanager-openrc \
+        networkmanager-cli networkmanager-tui networkmanager-wifi \
+        wpa_supplicant wireless-regdb; do
         if ! tar -xOzf "$verify_archive" ./etc/apk/world | \
             grep -Fxq "$verify_package"; then
             echo "error: $verify_label world list does not install $verify_package" >&2

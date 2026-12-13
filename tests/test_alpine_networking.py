@@ -23,6 +23,10 @@ class AlpineNetworkingTests(unittest.TestCase):
 
         for package in (
             "iproute2-minimal",
+            "eudev",
+            "eudev-openrc",
+            "udev-init-scripts",
+            "udev-init-scripts-openrc",
             "networkmanager",
             "networkmanager-openrc",
             "networkmanager-cli",
@@ -37,6 +41,10 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertNotIn("ifupdown-ng", packages)
 
         desktop_packages = package_set("C_OS_DESKTOP_PACKAGES")
+        self.assertIn("eudev", desktop_packages)
+        self.assertIn("eudev-openrc", desktop_packages)
+        self.assertIn("udev-init-scripts", desktop_packages)
+        self.assertIn("udev-init-scripts-openrc", desktop_packages)
         self.assertIn("networkmanager-wifi", desktop_packages)
         self.assertIn("wpa_supplicant", desktop_packages)
 
@@ -45,16 +53,25 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn('kernel_flavors="lts"', profile)
         self.assertIn('linux-$_f linux-firmware wireless-regdb', profile)
 
-    def test_live_overlay_enables_networkmanager_and_connectivity_status(self):
+    def test_live_overlay_uses_eudev_for_networkmanager_device_discovery(self):
         overlay = (ROOT / "tools/alpine/genapkovl-cos.sh").read_text()
 
         self.assertIn("rc_add dbus default", overlay)
         self.assertIn("rc_add networkmanager default", overlay)
-        self.assertIn("rc_add c-os-networkmanager default", overlay)
+        self.assertIn("for service in devfs dmesg modloop udev udev-trigger udev-settle; do", overlay)
+        self.assertIn("rc_add udev-postmount default", overlay)
         self.assertIn("rc_add c-os-network-status default", overlay)
-        self.assertIn("after networkmanager c-os-networkmanager", overlay)
-        self.assertIn('nmcli device set "$device" managed yes', overlay)
-        self.assertIn("manager_status=$manager_status", overlay)
+        self.assertIn("rc-update delete mdev sysinit", overlay)
+        self.assertIn("rc-update delete hwdrivers sysinit", overlay)
+        inittab = overlay.split(
+            'cat > "$tmp/etc/inittab" <<\'EOF\'\n', 1
+        )[1].split("\nEOF\n", 1)[0]
+        self.assertLess(
+            inittab.index("rc-update delete mdev sysinit"),
+            inittab.index("/sbin/openrc sysinit"),
+        )
+        self.assertIn("after networkmanager udev-postmount", overlay)
+        self.assertIn("udev_info=", overlay)
         self.assertIn("plugins=keyfile,ifupdown", overlay)
         self.assertIn("managed=true", overlay)
         self.assertIn("match-device=type:ethernet", overlay)
@@ -67,11 +84,14 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status", overlay)
         self.assertIn("links=$links", overlay)
         self.assertIn("kernel_net=$kernel_net", overlay)
+        self.assertNotIn("rc_add mdev sysinit", overlay)
+        self.assertNotIn("rc_add hwdrivers sysinit", overlay)
+        self.assertNotIn("c-os-networkmanager", overlay)
         self.assertNotIn('"$tmp/etc/network/interfaces"', overlay)
 
-    def test_networkmanager_device_service_has_valid_shell_syntax(self):
+    def test_network_status_service_has_valid_shell_syntax(self):
         overlay = (ROOT / "tools/alpine/genapkovl-cos.sh").read_text()
-        marker = "cat > \"$tmp/etc/init.d/c-os-networkmanager\" <<'EOF'\n"
+        marker = "cat > \"$tmp/etc/init.d/c-os-network-status\" <<'EOF'\n"
         service = overlay.split(marker, 1)[1].split("\nEOF\n", 1)[0]
 
         subprocess.run(
@@ -101,7 +121,10 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("match-device=type:ethernet", helper)
         self.assertIn("match-device=type:wifi", helper)
         self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", helper)
-        self.assertIn("c-os-networkmanager", helper)
+        self.assertIn("/etc/runlevels/sysinit/udev", helper)
+        self.assertIn("/etc/runlevels/sysinit/udev-trigger", helper)
+        self.assertIn("/etc/runlevels/sysinit/udev-settle", helper)
+        self.assertIn("/etc/runlevels/default/udev-postmount", helper)
         self.assertIn("autoconnect=true", helper)
         self.assertIn("method=auto", helper)
         self.assertIn("/usr/share/applications/zenos-network.desktop", overlay)
@@ -109,8 +132,11 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("/usr/share/applications/zenos-network.desktop", include_files)
         self.assertIn("/etc/NetworkManager/NetworkManager.conf", include_files)
         self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", include_files)
-        self.assertIn("/etc/init.d/c-os-networkmanager", include_files)
-        self.assertIn("/etc/runlevels/default/c-os-networkmanager", include_files)
+        self.assertIn("/etc/runlevels/sysinit/udev", include_files)
+        self.assertIn("/etc/runlevels/sysinit/udev-trigger", include_files)
+        self.assertIn("/etc/runlevels/sysinit/udev-settle", include_files)
+        self.assertIn("/etc/runlevels/default/udev-postmount", include_files)
+        self.assertNotIn("c-os-networkmanager", helper)
         self.assertNotIn("rc-service networking", helper)
         self.assertNotIn("ifupdown-ng", helper)
         self.assertIn("def open_network_settings(self)", lde_actions)
