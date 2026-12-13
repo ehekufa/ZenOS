@@ -12,6 +12,8 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
 
         self.assertIn('kernel_flavors="virt"', profile)
         self.assertIn("Using Alpine's prebuilt linux-virt kernel", build_script)
+        self.assertIn('for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do', build_script)
+        self.assertIn('rm -rf "$cached_apkovl"', build_script)
         self.assertIn('--env "C_OS_BUILD_UID=$(id -u)"', build_script)
         self.assertIn(
             'chown -R "${C_OS_BUILD_UID:-0}:${C_OS_BUILD_GID:-0}" "$BUILD_ROOT"',

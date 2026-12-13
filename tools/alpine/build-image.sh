@@ -157,6 +157,14 @@ export PACKAGER="C_OS image builder <$key_name>"
 export PACKAGER_PRIVKEY=$key_path
 export PACKAGER_PUBKEY=$key_path.pub
 
+# Alpine mkimage keys apkovl sections from the generator script alone; that
+# script also copies C_OS helpers and vendored LDE files. Discard cached C_OS
+# overlays so a restored work cache can never embed stale desktop code.
+for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do
+    [ -e "$cached_apkovl" ] || continue
+    rm -rf "$cached_apkovl"
+done
+
 echo "Using Alpine's prebuilt linux-virt kernel; no kernel compilation is performed."
 
 (
