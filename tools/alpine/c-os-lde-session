@@ -46,8 +46,9 @@ while [ "$attempts" -lt 60 ]; do
         if [ "$status" -ne 0 ]; then
             details=$(tail -n 12 "$LDE_LOG" 2>/dev/null | tr '\r\n' ' ' | \
                 tr -cd '[:print:]' | cut -c 1-900)
+            log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
             report_live_status C_OS_GRAPHICS_ERROR=LDE_runtime_exit \
-                "exit=$status ${details:-no diagnostic output}"
+                "exit=$status LOG_B64=${log_b64:-}"
             show_live_error "Оболочка LDE завершилась с ошибкой.\n\n${details:-Проверьте системный журнал.}"
             [ ! -x /usr/local/bin/c-os-installer ] || \
                 /usr/local/bin/c-os-installer
@@ -66,8 +67,9 @@ wait "$lde_pid" 2>/dev/null
 status=$?
 details=$(tail -n 12 "$LDE_LOG" 2>/dev/null | tr '\r\n' ' ' | \
     tr -cd '[:print:]' | cut -c 1-900)
+log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
 report_live_status C_OS_GRAPHICS_ERROR=LDE_session_not_ready \
-    "exit=$status ${details:-LDE did not create its control socket}"
+    "exit=$status LOG_B64=${log_b64:-}"
 show_live_error "Не удалось запустить графическую оболочку LDE.\n\n${details:-Проверьте системный журнал.}"
 [ ! -x /usr/local/bin/c-os-installer ] || /usr/local/bin/c-os-installer
 exit 1

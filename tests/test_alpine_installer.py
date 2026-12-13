@@ -103,6 +103,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("lde-control.sock", lde_session)
         self.assertIn("LDE_LOG=$runtime_dir/c-os-lde-session.log", lde_session)
         self.assertNotIn("LDE_LOG=/run/c-os-lde-session.log", lde_session)
+        self.assertIn("LOG_B64=", lde_session)
         self.assertIn("C_OS_LDE_SESSION_READY", helper)
         self.assertIn('doas "$ROOT_HELPER" --setup-alpine', launcher)
         self.assertIn("run_advanced_setup()", helper)
@@ -118,6 +119,8 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("Wayland control socket", smoke)
         self.assertIn("C_OS_GRAPHICS_MISSING=", smoke)
         self.assertIn("C_OS_GRAPHICS_ERROR=", smoke)
+        self.assertIn("base64.b64decode", smoke)
+        self.assertIn("guest log:", smoke)
         self.assertNotIn("C_OS_KDE", smoke)
         self.assertNotIn("KDE download", smoke)
 

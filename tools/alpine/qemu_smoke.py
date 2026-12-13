@@ -198,23 +198,25 @@ def main() -> int:
         error = next(
             line for line in serial.splitlines() if b"C_OS_GRAPHICS_ERROR=" in line
         )
-        sway_log = ""
+        guest_log = ""
+        error_text = error.decode("utf-8", "replace")
         if b" LOG_B64=" in error:
             encoded_parts = error.split(b" LOG_B64=", 1)[1].split()
+            error_text = error_text.split(" LOG_B64=", 1)[0]
             if encoded_parts:
                 try:
-                    sway_log = base64.b64decode(encoded_parts[0]).decode("utf-8", "replace")
+                    guest_log = base64.b64decode(encoded_parts[0]).decode("utf-8", "replace")
                 except (ValueError, UnicodeError):
-                    sway_log = "could not decode the Sway log attached by the guest"
-                sway_log = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", sway_log)
-                sway_log = " | ".join(
+                    guest_log = "could not decode the guest log attached by the live session"
+                guest_log = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", guest_log)
+                guest_log = " | ".join(
                     "".join(character for character in line if character.isprintable()).strip()
-                    for line in sway_log.splitlines()
+                    for line in guest_log.splitlines()
                 )
-        details = f"; Sway log: {sway_log}" if sway_log else ""
+        details = f"; guest log: {guest_log}" if guest_log else ""
         raise RuntimeError(
             f"The live graphical bootstrap failed: "
-            f"{error.decode('utf-8', 'replace')}{details}; see {serial_log}"
+            f"{error_text}{details}; see {serial_log}"
         )
     if b"C_OS_GRAPHICS_READY" not in serial:
         raise RuntimeError(
