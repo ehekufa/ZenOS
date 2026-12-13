@@ -90,7 +90,7 @@ def application_dirs() -> list[pathlib.Path]:
     dirs.append(os.path.join(data_home, "applications"))
     # Flatpak user exports are a sibling of applications/, not below it.
     # Include them explicitly as well as honoring XDG_DATA_DIRS set by the
-    # installed C_OS session.
+    # installed ZenOS session.
     dirs.append(os.path.join(data_home, "flatpak", "exports", "share", "applications"))
     data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
     for entry in data_dirs.split(":"):
@@ -343,7 +343,7 @@ class AppIndex:
 
 
 def builtin_apps(settings_path: str | None = None) -> list[App]:
-    """Служебные приложения LDE и доступные инструменты C_OS."""
+    """Служебные приложения LDE и доступные инструменты ZenOS."""
     apps = [
         App("lde-settings", "LDE Настройки", "Параметры оболочки",
             "Оформление, панель и быстрые настройки LDE",
@@ -355,8 +355,8 @@ def builtin_apps(settings_path: str | None = None) -> list[App]:
     # Установщик есть только в live ISO; не показываем битую ссылку после
     # завершения установки, когда его бинарный файл удалён.
     if proc.which("c-os-installer"):
-        apps.append(App("c-os-installer", "Установить C_OS на диск", "Установщик",
-                        "Графический установщик C_OS", "app", "c-os-installer",
+        apps.append(App("c-os-installer", "Установить ZenOS на диск", "Установщик",
+                        "Графический установщик ZenOS", "app", "c-os-installer",
                         ["System", "PackageManager"]))
     apps.append(App("lde-preview", "LDE Studio", "Превью интерфейса",
                     "Просмотр интерфейса LDE и скриншоты", "display", "lde-preview",

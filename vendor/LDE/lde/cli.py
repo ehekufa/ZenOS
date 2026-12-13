@@ -170,7 +170,7 @@ def _demo_state(desktop):
          "workspace": "1", "urgent": False},
         {"id": 2, "title": "Foot — терминал", "app_id": "foot", "focused": False,
          "workspace": "1", "urgent": False},
-        {"id": 3, "title": "C_OS App Center", "app_id": "c-os-app-center", "focused": False,
+        {"id": 3, "title": "ZenOS App Center", "app_id": "c-os-app-center", "focused": False,
          "workspace": "2", "urgent": False},
     ]
     state.workspaces = [

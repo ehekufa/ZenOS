@@ -11,15 +11,23 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         build_script = (ROOT / "tools/alpine/build-image.sh").read_text()
 
         self.assertIn('kernel_flavors="virt"', profile)
+        self.assertIn('title="ZenOS Linux"', profile)
+        self.assertIn('profile_abbrev="zenos"', profile)
+        self.assertIn('image_name="zenos-alpine"', profile)
+        self.assertIn('output_filename="zenos-alpine.iso"', profile)
+        self.assertIn('hostname="zenos"', profile)
+        self.assertIn('ISO=$OUT_DIR/zenos-alpine.iso', build_script)
         self.assertIn("Using Alpine's prebuilt linux-virt kernel", build_script)
-        self.assertIn('for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do', build_script)
+        self.assertIn('for cached_apkovl in "$WORK_DIR"/apkovl_zenos_*; do', build_script)
         self.assertIn('rm -rf "$cached_apkovl"', build_script)
         self.assertIn("verify_apkovl() {", build_script)
         self.assertIn("grep -Fq 'LOG_B64='", build_script)
         self.assertIn('for verify_package in dbus foot seatd sway zenity; do', build_script)
-        self.assertIn('verify_apkovl "$apkovl_archive" "C_OS boot overlay"', build_script)
+        self.assertIn('verify_apkovl "$apkovl_archive" "ZenOS boot overlay"', build_script)
+        self.assertIn("does not identify the operating system as ZenOS", build_script)
+        self.assertIn("does not brand the installed GRUB menu as ZenOS", build_script)
         self.assertIn(
-            'xorriso -osirrox on -indev "$ISO" -extract /c-os.apkovl.tar.gz "$iso_apkovl"',
+            'xorriso -osirrox on -indev "$ISO" -extract /zenos.apkovl.tar.gz "$iso_apkovl"',
             build_script,
         )
         self.assertIn('verify_apkovl "$iso_apkovl" "generated ISO overlay"', build_script)
@@ -50,11 +58,11 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertIn('      - "vendor/LDE/**"', workflow)
         self.assertIn("make lde-test PYTHON=", workflow)
         self.assertIn("C_OS_BASE_MAX_BYTES=1000000000", workflow)
-        self.assertIn("Installed C_OS base estimate:", workflow)
+        self.assertIn("Installed ZenOS base estimate:", workflow)
         self.assertIn("Base APK package-tree estimate", workflow)
-        self.assertIn("build/alpine-c-os-3.25/aports", workflow)
-        self.assertIn("build/alpine-c-os-3.25/apk-cache", workflow)
-        self.assertIn("build/alpine-c-os-3.25/work", workflow)
+        self.assertIn("build/alpine-zenos-3.25/aports", workflow)
+        self.assertIn("build/alpine-zenos-3.25/apk-cache", workflow)
+        self.assertIn("build/alpine-zenos-3.25/work", workflow)
         for image_input in (
             "tools/alpine/measure-base-size.py",
             "tools/alpine/c-os-installer",

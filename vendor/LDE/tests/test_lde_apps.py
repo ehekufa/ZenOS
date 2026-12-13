@@ -121,7 +121,7 @@ class AppIndexTests(LdeTestCase):
 
     def test_builtin_apps_survive_reloading_desktop_entries(self):
         index = self.index()
-        builtin = App("c-os-store", "C_OS Store", exec_line="c-os-store")
+        builtin = App("c-os-store", "ZenOS Store", exec_line="c-os-store")
         index.set_builtin_apps([builtin])
         index.reload()
         self.assertIs(index.get("c-os-store"), builtin)

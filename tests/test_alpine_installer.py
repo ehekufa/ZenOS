@@ -76,6 +76,23 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn("waybar", live_packages)
         self.assertNotIn("wofi", live_packages)
 
+    def test_zenos_identity_is_used_by_live_and_installed_systems(self):
+        profile = PROFILE.read_text()
+        overlay = OVERLAY.read_text()
+        helper = ROOT_HELPER.read_text()
+
+        self.assertIn('title="ZenOS Linux"', profile)
+        self.assertIn('image_name="zenos-alpine"', profile)
+        self.assertIn('output_filename="zenos-alpine.iso"', profile)
+        self.assertIn('hostname="zenos"', profile)
+        self.assertIn('NAME="ZenOS"', overlay)
+        self.assertIn('ID=alpine', overlay)
+        self.assertIn('PRETTY_NAME="ZenOS Linux (Alpine Linux $ALPINE_VERSION)"', overlay)
+        self.assertIn('GRUB_DISTRIBUTOR="ZenOS"', overlay)
+        self.assertIn("/etc/os-release", helper)
+        self.assertIn("/etc/default/grub", helper)
+        self.assertIn("/etc/issue", helper)
+
     def test_overlay_installs_live_manifest_packages_at_boot(self):
         overlay = OVERLAY.read_text()
         self.assertIn('. "$REPO_ROOT/tools/alpine/c-os-packages.sh"', overlay)
@@ -161,7 +178,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
 
     def test_gui_installer_describes_lde_and_confirms_before_erasing(self):
         installer = GUI_INSTALLER.read_text()
-        self.assertIn("Установка C_OS — LDE", installer)
+        self.assertIn("Установка ZenOS — LDE", installer)
         self.assertIn("оболочкой LDE", installer)
         self.assertIn("greetd", installer)
         self.assertIn("zenity --list --radiolist", installer)
@@ -206,7 +223,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("0fc63daf-8483-4772-8e79-3d69d8477de4", helper)
         self.assertIn("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", helper)
         self.assertIn("[ \"$(partition_size_mib \"$partition\")\" -ge 12288 ]", helper)
-        self.assertIn('mkfs.ext4 -F -L C_OS_ROOT "$install_root_partition"', dualboot)
+        self.assertIn('mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition"', dualboot)
         self.assertLess(dualboot.index("ensure_efi_variables_mounted"), dualboot.index("mkfs.ext4"))
         self.assertLess(dualboot.index("efibootmgr -v"), dualboot.index("mkfs.ext4"))
         self.assertIn('setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"', dualboot)
@@ -218,7 +235,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         sed_program = 's/.*UUID="\\([^"]*\\)".*/\\1/p'
         cases = [
             (
-                '/dev/vda2: LABEL="C_OS_ROOT" UUID="6bf716f7-8d92-4725-97e4-74c0ee241dd6" TYPE="ext4"',
+                '/dev/vda2: LABEL="ZENOS_ROOT" UUID="6bf716f7-8d92-4725-97e4-74c0ee241dd6" TYPE="ext4"',
                 '6bf716f7-8d92-4725-97e4-74c0ee241dd6',
             ),
             ('/dev/vda1: UUID="B3B6-0940" TYPE="vfat"', 'B3B6-0940'),
@@ -234,14 +251,14 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             self.assertEqual(result.stdout.strip(), expected_uuid)
         self.assertIn('root=\'$root_uuid\', EFI=\'$esp_uuid\'', dualboot)
         self.assertIn('EFI/Microsoft/Boot/bootmgfw.efi', helper)
-        self.assertIn('EFI/C_OS/grubx64.efi', dualboot)
+        self.assertIn('EFI/ZenOS/grubx64.efi', dualboot)
         self.assertIn('ensure_efi_variables_mounted', dualboot)
         self.assertIn('mount -t efivarfs', helper)
         self.assertIn('insmod search_fs_uuid', dualboot)
         self.assertIn('search --no-floppy --fs-uuid --set=root $esp_uuid', dualboot)
         self.assertIn('chainloader /EFI/Microsoft/Boot/bootmgfw.efi', dualboot)
-        self.assertIn("--bootloader-id=C_OS --no-nvram", dualboot)
-        self.assertIn(r"-L C_OS -l '\EFI\C_OS\grubx64.efi'", dualboot)
+        self.assertIn("--bootloader-id=ZenOS --no-nvram", dualboot)
+        self.assertIn(r"-L ZenOS -l '\EFI\ZenOS\grubx64.efi'", dualboot)
         self.assertIn('EFI/BOOT/BOOTX64.EFI', helper)
         self.assertIn("DUALBOOT_FALLBACK_HASH", helper)
         self.assertIn("verify_esp_integrity", dualboot)
@@ -319,6 +336,25 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("for package in $C_OS_DESKTOP_PACKAGES", helper)
         self.assertNotIn("plasma-desktop-meta", helper)
 
+    def test_full_disk_setup_disk_uses_zenos_bootloader_identity(self):
+        helper = ROOT_HELPER.read_text()
+        install = helper.split("install_system() {", 1)[1].split(
+            "\nhash_efi_microsoft_tree()", 1
+        )[0]
+
+        self.assertIn("prepare_zenos_setup_disk()", helper)
+        self.assertIn("--bootloader-id=alpine", helper)
+        self.assertIn("--bootloader-id=ZenOS", helper)
+        self.assertIn("EFI/alpine", helper)
+        self.assertIn("EFI/ZenOS", helper)
+        self.assertIn('GRUB_DISTRIBUTOR="ZenOS"', helper)
+        self.assertIn("menu title ZenOS Linux", helper)
+        self.assertIn(
+            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"',
+            install,
+        )
+        self.assertNotIn('ERASE_DISKS="$install_disk" setup-disk', install)
+
     def test_installed_system_boots_to_greetd_and_preserves_the_lde_runtime(self):
         helper = ROOT_HELPER.read_text()
         session = (ROOT / "tools/alpine/c-os-user-session").read_text()
@@ -342,7 +378,10 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("/usr/local/bin/c-os-lde-session", helper)
         self.assertIn("/usr/local/sbin/c-os-user-session", helper)
         self.assertIn("/etc/sway/lde-shortcuts.conf", helper)
-        self.assertIn("ERASE_DISKS=\"$install_disk\" setup-disk -m sys \"$install_disk\"", helper)
+        self.assertIn(
+            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"',
+            helper,
+        )
         self.assertNotIn("sddm", helper)
         self.assertNotIn("KDE", helper)
         self.assertNotIn("rm -rf /etc/sway", helper)
@@ -387,7 +426,7 @@ class AlpineBaseSizeMeterTests(unittest.TestCase):
                 capture_output=True,
             )
             self.assertIn("12 package-tree bytes + 11 guard-band bytes = 23 bytes", passed.stdout)
-            self.assertIn("C_OS base size budget: passed", passed.stdout)
+            self.assertIn("ZenOS base size budget: passed", passed.stdout)
 
             rejected = subprocess.run(
                 [*command, "--limit-bytes", "22"],

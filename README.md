@@ -1,17 +1,17 @@
-# C_OS Linux
+# ZenOS Linux
 
-C_OS — экспериментальная desktop-система на **Alpine Linux 3.25 для x86_64**. В компактном live ISO уже находится существующая оболочка **LDE (Light Desktop Environment)** поверх Wayland/Sway: рабочий стол запускается без предварительной загрузки KDE или другого desktop-пакета. Та же LDE используется после установки на диск. В live-сеансе графический установщик открывается прямо из меню LDE; терминал для обычной установки не нужен.
+ZenOS — экспериментальная desktop-система на **Alpine Linux 3.25 для x86_64**. В компактном live ISO уже находится существующая оболочка **LDE (Light Desktop Environment)** поверх Wayland/Sway: рабочий стол запускается без предварительной загрузки KDE или другого desktop-пакета. Та же LDE используется после установки на диск. В live-сеансе графический установщик открывается прямо из меню LDE; терминал для обычной установки не нужен.
 
-LDE берётся из upstream-репозитория [ehekufa/LDE](https://github.com/ehekufa/LDE) и закреплена в `vendor/LDE` на commit `20703e64167c3aa3d40cf9aa08f9df207fa83e4e`; локальные адаптации ограничены C_OS интеграцией. Sway остаётся Wayland-композитором, а панель и меню рабочего стола предоставляет LDE.
+LDE берётся из upstream-репозитория [ehekufa/LDE](https://github.com/ehekufa/LDE) и закреплена в `vendor/LDE` на commit `20703e64167c3aa3d40cf9aa08f9df207fa83e4e`; локальные адаптации ограничены ZenOS интеграцией. Sway остаётся Wayland-композитором, а панель и меню рабочего стола предоставляет LDE.
 
-**Срок поддержки:** поддержка 32-разрядных выпусков C_OS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO собирается только для x86_64.
+**Срок поддержки:** поддержка 32-разрядных выпусков ZenOS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO собирается только для x86_64.
 
 Цель проекта — компактный загрузочный ISO размером не более **300 000 000 байт**. Целевой предел установленной базовой ОС — **1 ГБ**, не считая пользовательских Flatpak-приложений, их runtimes и игр. Сборка проверяет разрешённое APK-дерево установленной базы и добавляет 64-МБ запас для LDE overlay и файловой системы; это оценка, а не замер полностью установленной корневой системы в VM. Система экспериментальная: CI-сборка и QEMU smoke-тесты не заменяют ручную проверку рабочего стола и реального установленного сеанса.
 
 ## Что входит в образ и устанавливается на диск
 
-- Live ISO содержит Alpine Linux, готовое ядро `linux-virt`, Sway, LDE, PyWayland с wlroots layer-shell binding, Zenity и инструменты C_OS. Панель LDE запускается сразу; Интернет для старта рабочего стола не нужен.
-- Из меню приложений LDE доступен **Install C_OS to disk**. Установщик проверяет сеть и доступность APK-пакетов до записи. Можно выбрать прежний full-disk режим (стирает целиком выбранный диск) или отдельный UEFI dual-boot режим для заранее выделенного Linux-раздела; режимы используют разные root-helper пути.
+- Live ISO содержит Alpine Linux, готовое ядро `linux-virt`, Sway, LDE, PyWayland с wlroots layer-shell binding, Zenity и инструменты ZenOS. Панель LDE запускается сразу; Интернет для старта рабочего стола не нужен.
+- Из меню приложений LDE доступен **Install ZenOS to disk**. Установщик проверяет сеть и доступность APK-пакетов до записи. Можно выбрать прежний full-disk режим (стирает целиком выбранный диск) или отдельный UEFI dual-boot режим для заранее выделенного Linux-раздела; режимы используют разные root-helper пути.
 - Установленная система включает LDE, Sway, greetd с текстовым экраном входа `agreety`, NetworkManager, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. После входа greetd запускает пользовательский Wayland-сеанс Sway с LDE. Браузеры, Steam/OBS, Flatpak runtimes и игры не предустанавливаются.
 - Для установки на диск и загрузки дополнительных программ нужен Интернет. Live-сеть использует DHCP для `eth0`; в установленной системе сетью управляет NetworkManager. Для установки рекомендуется диск от **12 ГБ**.
 - Ядро `linux-virt` ориентировано на виртуальные машины и может не содержать драйверов для некоторых физических Wi-Fi-адаптеров и GPU. Mesa llvmpipe и Pixman обеспечивают программный fallback, но не обещают аппаратное ускорение.
@@ -20,7 +20,7 @@ LDE берётся из upstream-репозитория [ehekufa/LDE](https://gi
 
 Dual boot доступен, если live ISO загружено в режиме UEFI. До запуска установщика подготовьте на том же GPT-диске отдельный Linux-раздел не менее 12 GiB и сохраните существующий EFI System Partition (ESP) с файлом `EFI/Microsoft/Boot/bootmgfw.efi`. ESP должна быть FAT и не смонтирована. Установщик не создаёт и не меняет разделы: он форматирует **только явно выбранный Linux-раздел** в ext4 после отдельного подтверждения. Перед записью GUI показывает точные устройства.
 
-В dual-boot режиме ESP не форматируется, Windows-файлы проверяются до и после установки, а загрузчик C_OS записывается только в `EFI/C_OS`. Установщик не копирует GRUB в общий `EFI/BOOT/BOOTX64.EFI`; существующий fallback-файл контролируется на неизменность. В UEFI добавляется отдельная запись C_OS, а меню GRUB содержит Windows Boot Manager. Secure Boot для загрузки неподписанного C_OS нужно отключить. Рекомендуется заранее сделать резервную копию важных данных. На системах, загруженных в BIOS/Legacy режиме, по-прежнему доступен только full-disk сценарий.
+В dual-boot режиме ESP не форматируется, Windows-файлы проверяются до и после установки, а загрузчик ZenOS записывается только в `EFI/ZenOS`. Установщик не копирует GRUB в общий `EFI/BOOT/BOOTX64.EFI`; существующий fallback-файл контролируется на неизменность. В UEFI добавляется отдельная запись ZenOS, а меню GRUB содержит Windows Boot Manager. Secure Boot для загрузки неподписанного ZenOS нужно отключить. Рекомендуется заранее сделать резервную копию важных данных. На системах, загруженных в BIOS/Legacy режиме, по-прежнему доступен только full-disk сценарий.
 
 Полная очистка диска остаётся отдельным режимом и не используется при выборе dual boot. Нынешняя dual-boot реализация предназначена для стандартной x86_64 UEFI/GPT установки с Windows Boot Manager на ESP того же диска; frugal/NTFS-установка не входит в этот этап.
 
@@ -35,7 +35,7 @@ GitHub Actions в `.github/workflows/build-iso.yml` выполняет Linux-с�
 3. генерирует wlroots layer-shell и stable xdg-shell bindings для PyWayland из core Wayland XML и закреплённых protocol inputs;
 4. собирает Alpine ISO с готовым `linux-virt` APK и проверяет размер — не более **300 000 000 байт**;
 5. загружает live ISO в QEMU, проверяет Linux init, DHCP IPv4 и маркер готовности LDE, сохраняет скриншот и serial log;
-6. запускает отдельную UEFI QEMU-установку на disposable GPT-диске: проверяет неизменность таблицы разделов, sentinel-файла Windows на ESP, существующего fallback-файла, GRUB-меню и отдельной UEFI-записи C_OS;
+6. запускает отдельную UEFI QEMU-установку на disposable GPT-диске: проверяет неизменность таблицы разделов, sentinel-файла Windows на ESP, существующего fallback-файла, GRUB-меню и отдельной UEFI-записи ZenOS;
 7. публикует ISO как Actions artifact только после успешных проверок.
 
 Live QEMU smoke подтверждает раннюю загрузку, DHCP и запуск LDE до её control-сокета, но не внешний Интернет или работу реальной видеокарты. Dual-boot QEMU smoke проверяет безопасный install flow на временном диске и тестовых EFI-файлах; он не запускает настоящую Windows. Оба smoke-теста не заменяют ручную проверку Windows/BitLocker, Secure Boot и реального оборудования перед использованием на личном диске.
@@ -58,22 +58,22 @@ make alpine-iso
 make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=300000000
 ```
 
-При сборке через Docker ISO появляется в `build/alpine-c-os-3.25/out/c_os-alpine.iso`. Для локального QEMU smoke-теста нужны `qemu-system-x86_64` и доступный VNC display:
+При сборке через Docker ISO появляется в `build/alpine-zenos-3.25/out/zenos-alpine.iso`. Для локального QEMU smoke-теста нужны `qemu-system-x86_64` и доступный VNC display:
 
 ```sh
 python3 tools/alpine/qemu_smoke.py \
-  --iso build/alpine-c-os-3.25/out/c_os-alpine.iso \
-  --output-dir build/alpine-c-os-3.25/qemu-smoke \
+  --iso build/alpine-zenos-3.25/out/zenos-alpine.iso \
+  --output-dir build/alpine-zenos-3.25/qemu-smoke \
   --seconds 90
 ```
 
-Для локального dual-boot install smoke запустите `python3 tools/alpine/qemu_dualboot_smoke.py --iso build/alpine-c-os-3.25/out/c_os-alpine.iso --output-dir build/alpine-c-os-3.25/qemu-dualboot-smoke --timeout 1800`. Нужны QEMU UEFI/OVMF, `xorriso`, `dosfstools`, `sfdisk`, loop devices и `sudo` для подготовки временного диска; физические диски не меняются.
+Для локального dual-boot install smoke запустите `python3 tools/alpine/qemu_dualboot_smoke.py --iso build/alpine-zenos-3.25/out/zenos-alpine.iso --output-dir build/alpine-zenos-3.25/qemu-dualboot-smoke --timeout 1800`. Нужны QEMU UEFI/OVMF, `xorriso`, `dosfstools`, `sfdisk`, loop devices и `sudo` для подготовки временного диска; физические диски не меняются.
 
-Сначала попробуйте ISO в виртуальной машине. При старте появляется рабочий стол LDE; откройте **Install C_OS to disk** в меню приложений, если хотите установить систему. После подтверждения диска мастер создаст аккаунт и установит Alpine с LDE. По завершении извлеките ISO из виртуального привода и перезагрузитесь.
+Сначала попробуйте ISO в виртуальной машине. При старте появляется рабочий стол LDE; откройте **Install ZenOS to disk** в меню приложений, если хотите установить систему. После подтверждения диска мастер создаст аккаунт и установит Alpine с LDE. По завершении извлеките ISO из виртуального привода и перезагрузитесь.
 
 ## Приложения
 
-В LDE есть собственный магазин приложений, который устанавливает APK через `apk` и `doas`. В live-сеансе также доступен C_OS App Center с дополнительными пакетами и firmware; его выбрали в меню LDE. Основные приложения на диск устанавливаются вместе с системой, дополнительные — только по запросу из Alpine repositories.
+В LDE есть собственный магазин приложений, который устанавливает APK через `apk` и `doas`. В live-сеансе также доступен ZenOS App Center с дополнительными пакетами и firmware; его выбрали в меню LDE. Основные приложения на диск устанавливаются вместе с системой, дополнительные — только по запросу из Alpine repositories.
 
 | Назначение | Базовый набор установленной системы | Дополнительные варианты |
 |---|---|---|
@@ -88,7 +88,7 @@ python3 tools/alpine/qemu_smoke.py \
 ## Структура репозитория
 
 - `tools/alpine/` — профиль `mkimage`, общий список APK-пакетов, генератор layer-shell binding, сборка, установщик, Launcher и QEMU smoke.
-- `vendor/LDE/` — закреплённая upstream-копия Light Desktop Environment с небольшими C_OS адаптациями.
+- `vendor/LDE/` — закреплённая upstream-копия Light Desktop Environment с небольшими ZenOS адаптациями.
 - `tests/test_alpine_*.py` — проверки пакетов, сетевого пути, установщика, App Center, kernel profile и build helpers.
 - `docs/` — инструкции по Alpine-сборке и runtime приложений.
 - `website/` — статическая страница проекта, проверяемая отдельным GitHub Actions workflow.

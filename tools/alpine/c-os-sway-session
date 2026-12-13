@@ -7,7 +7,7 @@ export PATH
 
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 if [ ! -d "$runtime_dir" ]; then
-    printf '%s\n' "C_OS desktop: XDG_RUNTIME_DIR is missing; check pam-rundir." >&2
+    printf '%s\n' "ZenOS desktop: XDG_RUNTIME_DIR is missing; check pam-rundir." >&2
     exit 1
 fi
 

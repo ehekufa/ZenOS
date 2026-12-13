@@ -385,7 +385,7 @@ class SettingsPanel:
                 if isinstance(version, dict) and version else "подключён"
 
         rows = (
-            ("Система", os_release.get("PRETTY_NAME", "C_OS Linux")),
+            ("Система", os_release.get("PRETTY_NAME", "ZenOS Linux")),
             ("Ядро", sysinfo.kernel()),
             ("Композитор", f"Sway {sway_version}".strip()),
             ("Оболочка", "LDE 1.0 (Python)"),

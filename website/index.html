@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111016">
-  <meta name="description" content="C_OS Linux — экспериментальная Alpine Linux x86_64 система с оболочкой LDE на Wayland/Sway и пакетами Alpine.">
-  <meta property="og:title" content="C_OS Linux — Alpine x86_64">
+  <meta name="description" content="ZenOS Linux — экспериментальная Alpine Linux x86_64 система с оболочкой LDE на Wayland/Sway и пакетами Alpine.">
+  <meta property="og:title" content="ZenOS Linux — Alpine x86_64">
   <meta property="og:description" content="Компактная Linux-система с существующей оболочкой LDE и выбором приложений из Alpine repositories.">
   <meta property="og:type" content="website">
-  <title>C_OS Linux — Alpine x86_64</title>
-  <link rel="icon" type="image/svg+xml" href="assets/cos-mark.svg">
+  <title>ZenOS Linux — Alpine x86_64</title>
+  <link rel="icon" type="image/svg+xml" href="assets/zenos-mark.svg">
   <link rel="preload" href="assets/fonts/ubuntu-regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="assets/fonts/ubuntu-medium.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -19,9 +19,9 @@
   <div class="page-glow" aria-hidden="true"></div>
   <header class="site-header">
     <div class="header-inner wrap">
-      <a class="brand" href="#top" aria-label="C_OS Linux — наверх" data-i18n-aria="brand.home">
-        <img src="assets/cos-mark.svg" alt="" width="42" height="42">
-        <span>C_OS</span>
+      <a class="brand" href="#top" aria-label="ZenOS Linux — наверх" data-i18n-aria="brand.home">
+        <img src="assets/zenos-mark.svg" alt="" width="42" height="42">
+        <span>ZenOS</span>
         <small>LINUX</small>
       </a>
       <nav class="site-nav" id="siteNav" aria-label="Основная навигация" data-i18n-aria="nav.label">
@@ -42,7 +42,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="status-dot"></span><span data-i18n="hero.eyebrow">ALPINE LINUX 3.25 · x86_64</span></p>
         <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, без лишнего.</span><br><em data-i18n="hero.titleB">Свой путь к рабочему столу.</em></h1>
-        <p class="hero-lede" data-i18n="hero.lede">C_OS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.</p>
+        <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
           <a class="button button-quiet" href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
@@ -50,17 +50,17 @@
         <p class="hero-note" data-i18n="hero.note">ISO считается проверенным только после успешного CI: лимит размера и загрузка в QEMU.</p>
       </div>
 
-      <div class="profile-card" aria-label="Профиль C_OS Linux" data-i18n-aria="profile.label">
+      <div class="profile-card" aria-label="Профиль ZenOS Linux" data-i18n-aria="profile.label">
         <div class="profile-top"><span class="profile-led"></span><span data-i18n="profile.caption">LIVE IMAGE PROFILE</span><span class="profile-index">01 / LINUX</span></div>
         <div class="profile-main">
-          <div class="profile-mark"><img src="assets/cos-mark.svg" alt="" width="50" height="50"></div>
-          <p class="profile-name">C_OS <span>Linux</span></p>
+          <div class="profile-mark"><img src="assets/zenos-mark.svg" alt="" width="50" height="50"></div>
+          <p class="profile-name">ZenOS <span>Linux</span></p>
           <p class="profile-subtitle" data-i18n="profile.subtitle">LDE включена · дополнительные приложения по выбору</p>
         </div>
         <div class="profile-lines">
           <div><span>01</span><b>Alpine Linux</b><small>3.25 · x86_64</small></div>
           <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">LDE · Sway · foot</small></div>
-          <div><span>03</span><b>C_OS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
+          <div><span>03</span><b>ZenOS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
         </div>
         <div class="profile-budget"><span data-i18n="profile.budget">ЛИМИТ ISO</span><strong>300 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
       </div>
@@ -77,11 +77,11 @@
       <div class="section-heading">
         <p class="eyebrow" data-i18n="system.eyebrow">ПРОСТАЯ ОСНОВА</p>
         <h2 id="systemTitle"><span data-i18n="system.titleA">Alpine в основе.</span><br><em data-i18n="system.titleB">Только нужное на старте.</em></h2>
-        <p data-i18n="system.lede">Настоящее Linux-ядро и Alpine userland. C_OS включает существующую оболочку LDE, Sway-композитор и установщик диска.</p>
+        <p data-i18n="system.lede">Настоящее Linux-ядро и Alpine userland. ZenOS включает существующую оболочку LDE, Sway-композитор и установщик диска.</p>
       </div>
       <div class="feature-grid">
         <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">Оболочка LDE</h3><p data-i18n="system.cardDesktopCopy">LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.</p></article>
-        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">C_OS Launcher</h3><p data-i18n="system.cardLauncherCopy">C_OS Launcher остаётся инструментом live-сеанса для сети, App Center и штатной настройки Alpine.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">ZenOS Launcher</h3><p data-i18n="system.cardLauncherCopy">ZenOS Launcher остаётся инструментом live-сеанса для сети, App Center и штатной настройки Alpine.</p></article>
         <article class="feature-card"><span class="feature-number">A / 03</span><div class="feature-glyph glyph-plus">+</div><h3 data-i18n="system.cardApps">App Center</h3><p data-i18n="system.cardAppsCopy">Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.</p></article>
       </div>
     </section>
@@ -123,7 +123,7 @@
   </main>
 
   <footer class="site-footer wrap">
-    <a class="brand footer-brand" href="#top"><img src="assets/cos-mark.svg" alt="" width="34" height="34"><span>C_OS</span><small>LINUX</small></a>
+    <a class="brand footer-brand" href="#top"><img src="assets/zenos-mark.svg" alt="" width="34" height="34"><span>ZenOS</span><small>LINUX</small></a>
     <p data-i18n="footer.note">Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине.</p>
     <a href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer">GITHUB ↗</a>
   </footer>

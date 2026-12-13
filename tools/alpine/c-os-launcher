@@ -1,5 +1,5 @@
 #!/bin/sh
-# Recovery and system tools for the Alpine-based C_OS live image.
+# Recovery and system tools for the Alpine-based ZenOS live image.
 set -u
 
 # BusyBox init/getty may start this script without the login-shell PATH.
@@ -17,7 +17,7 @@ is_root() {
 
 show_message() {
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "C_OS Launcher" --msgbox "$1" 12 78
+        dialog --title "ZenOS Launcher" --msgbox "$1" 12 78
     else
         printf '\n%s\n\n' "$1"
         printf 'Press Enter to continue...'
@@ -27,20 +27,20 @@ show_message() {
 
 choose_action() {
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "C_OS Launcher" \
-            --menu "LDE is the C_OS desktop. Choose a recovery or system tool." \
+        dialog --title "ZenOS Launcher" \
+            --menu "LDE is the ZenOS desktop. Choose a recovery or system tool." \
             20 82 8 \
-            install "Open the graphical C_OS disk installer" \
-            apps "Open the C_OS package helper" \
+            install "Open the graphical ZenOS disk installer" \
+            apps "Open the ZenOS App Center" \
             network "Configure wired networking" \
             setup "Advanced Alpine setup (text)" \
             shell "Return to the shell" 2>"$1"
         return $?
     fi
 
-    printf '\nC_OS Launcher\n'
-    printf '  1) Open the graphical C_OS disk installer\n'
-    printf '  2) Open the C_OS package helper\n'
+    printf '\nZenOS Launcher\n'
+    printf '  1) Open the graphical ZenOS disk installer\n'
+    printf '  2) Open the ZenOS App Center\n'
     printf '  3) Configure wired networking\n'
     printf '  4) Advanced Alpine setup (text)\n'
     printf '  0) Return to the shell\n'
@@ -168,7 +168,7 @@ check_live_graphics() {
 start_live_desktop() {
     if ! check_live_graphics; then
         report_graphics_status "C_OS_GRAPHICS_MISSING=$missing_graphics PATH=$PATH"
-        show_message "Не найдены компоненты рабочего стола LDE:$missing_graphics. Перезагрузитесь с актуальным C_OS ISO."
+        show_message "Не найдены компоненты рабочего стола LDE:$missing_graphics. Перезагрузитесь с актуальным ISO ZenOS."
         return 1
     fi
     if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
@@ -223,7 +223,7 @@ start_live_desktop() {
 start_graphical_installer() {
     if ! is_root; then
         if [ "$(id -un 2>/dev/null || true)" != "$LIVE_INSTALL_USER" ]; then
-            show_message "Для установки используйте временную учетную запись C_OS live."
+            show_message "Для установки используйте временную учетную запись ZenOS live."
             return 1
         fi
         if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
@@ -235,7 +235,7 @@ start_graphical_installer() {
     fi
 
     [ -x "$APP_INSTALLER" ] || {
-        show_message "Не найден графический компонент установщика C_OS."
+        show_message "Не найден графический компонент установщика ZenOS."
         return 1
     }
     prepare_live_user || {
@@ -324,7 +324,7 @@ main() {
                 install_dialog=0
                 command -v dialog >/dev/null 2>&1 || install_packages dialog || install_dialog=1
                 if [ "$install_dialog" -eq 0 ]; then
-                    "$APP_CENTER" || show_message "C_OS App Center не смог установить выбранные пакеты."
+                    "$APP_CENTER" || show_message "ZenOS App Center не смог установить выбранные пакеты."
                 else
                     show_message "Не удалось установить интерфейс App Center. Проверьте сеть и репозитории Alpine."
                 fi

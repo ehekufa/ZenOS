@@ -184,7 +184,7 @@ class PackageStore:
             return True, ""
         if backend == FLATPAK:
             if not self._flatpak:
-                return False, "flatpak не найден — установите C_OS на диск для Flathub"
+                return False, "flatpak не найден — установите ZenOS на диск для Flathub"
             return True, ""
         return False, "неизвестный источник приложения"
 

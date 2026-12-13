@@ -1,5 +1,5 @@
 #!/bin/sh
-# Alpine mkimage apkovl generator for the C_OS live system.
+# Alpine mkimage apkovl generator for the ZenOS live system.
 set -eu
 
 HOSTNAME=${1:?usage: genapkovl-cos.sh hostname}
@@ -16,6 +16,7 @@ rc_add() {
 
 mkdir -p \
     "$tmp/etc/apk" \
+    "$tmp/etc/default" \
     "$tmp/etc/network" \
     "$tmp/etc/sway" \
     "$tmp/etc/xdg/xdg-desktop-portal" \
@@ -27,6 +28,18 @@ mkdir -p \
     "$tmp/usr/share/applications"
 
 printf '%s\n' "$HOSTNAME" > "$tmp/etc/hostname"
+cat > "$tmp/etc/os-release" <<EOF
+NAME="ZenOS"
+ID=alpine
+ID_LIKE=alpine
+VERSION_ID="$ALPINE_VERSION"
+PRETTY_NAME="ZenOS Linux (Alpine Linux $ALPINE_VERSION)"
+EOF
+printf 'ZenOS Linux %s\n' "$ALPINE_VERSION" > "$tmp/etc/issue"
+printf 'ZenOS Linux %s\n' "$ALPINE_VERSION" > "$tmp/etc/issue.net"
+cat > "$tmp/etc/default/grub" <<'EOF'
+GRUB_DISTRIBUTOR="ZenOS"
+EOF
 printf '%s\n' \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main" \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community" \
@@ -58,7 +71,7 @@ cat > "$tmp/etc/inittab" <<'EOF'
 ::sysinit:/sbin/openrc boot
 ::wait:/sbin/openrc default
 
-# Start the graphical C_OS live session without a login prompt on the main console.
+# Start the graphical ZenOS live session without a login prompt on the main console.
 tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1
 # Keep recovery consoles available to experienced users.
 tty2::respawn:/sbin/getty 38400 tty2
@@ -195,8 +208,8 @@ install -m 0755 "$REPO_ROOT/tools/alpine/c-os-sway-session" \
 cat > "$tmp/usr/share/applications/c-os-launcher.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=C_OS Launcher
-Comment=Open the C_OS launcher, configure networking, or install Alpine
+Name=ZenOS Launcher
+Comment=Open the ZenOS launcher, configure networking, or install the system
 Exec=foot -e c-os-launcher
 Icon=preferences-system
 Terminal=false
@@ -206,7 +219,7 @@ EOF
 cat > "$tmp/usr/share/applications/c-os-app-center.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=C_OS App Center
+Name=ZenOS App Center
 Comment=Install applications and graphics support from Alpine repositories
 Exec=foot -e c-os-app-center
 Icon=system-software-install
@@ -218,7 +231,7 @@ EOF
 # present. The QEMU smoke test uses this to verify the live network stack.
 cat > "$tmp/etc/init.d/c-os-network-status" <<'EOF'
 #!/sbin/openrc-run
-description="Report C_OS guest IPv4 status"
+description="Report ZenOS guest IPv4 status"
 
 depend() {
     after networking

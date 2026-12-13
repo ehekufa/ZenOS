@@ -5,11 +5,11 @@
 
 1. **Собственный код LDE** — файлы пакета ``lde/``, лаунчеры и ресурсы.
 2. **Зависимости, которые появляются вместе с LDE** — то, чего в базовом
-   C_OS без LDE не было бы: py3-pillow (+ numpy не используется), сами
+   ZenOS без LDE не было бы: py3-pillow (+ numpy не используется), сами
    шрифты DejaVu, если их нет.
 
 Sway, wlroots, libwayland, libxkbcommon, python3, foot, seatd уже входят в
-live-среду C_OS (см. README репозитория C_OS и tools/alpine/c-os-launcher),
+live-среду ZenOS (см. README репозитория ZenOS и tools/alpine/c-os-launcher),
 поэтому они считаются «уже установленными» и приводятся справочно, а не
 входят в бюджет LDE. Это важно для честности ориентира «около 100 MB».
 
@@ -38,13 +38,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 BUDGET_MB = 100.0
 
-# Пакеты, которые LDE добавляет к базовому C_OS.
+# Пакеты, которые LDE добавляет к базовому ZenOS.
 LDE_PACKAGES = {
     "py3-pillow": "растеризация кадра, шрифты, PNG",
     "ttf-dejavu": "шрифты интерфейса (обычно уже стоит)",
 }
 
-# Пакеты, которые нужны LDE, но уже есть в live-среде C_OS.
+# Пакеты, которые нужны LDE, но уже есть в live-среде ZenOS.
 SHARED_PACKAGES = {
     "python3": "интерпретатор оболочки",
     "sway": "Wayland-композитор (wlroots), источник layer-shell и IPC",
@@ -205,7 +205,7 @@ def report(data: dict) -> bool:
               f"[{item['source']}]")
     print(f"  {'итого':<28} {human(data['deps_total'] / mb):>10}\n")
 
-    print("Уже есть в live-среде C_OS (в бюджет не входит)")
+    print("Уже есть в live-среде ZenOS (в бюджет не входит)")
     if not data["shared"]:
         print("  (данные apk недоступны вне Alpine)")
     for name, item in data["shared"].items():

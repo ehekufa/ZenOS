@@ -113,7 +113,7 @@ def main() -> int:
         except FileNotFoundError:
             pass
 
-    with tempfile.TemporaryDirectory(prefix="c-os-alpine-qemu-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="zenos-alpine-qemu-") as temp_dir:
         monitor_path = pathlib.Path(temp_dir) / "monitor.sock"
         command = [
             qemu,
@@ -214,7 +214,7 @@ def main() -> int:
         )
     if b"C_OS_NETWORK_IPV4=" not in serial:
         raise RuntimeError(
-            f"C_OS DHCP status was not reported on serial; see {serial_log} and {qemu_log}"
+            f"ZenOS DHCP status was not reported on serial; see {serial_log} and {qemu_log}"
         )
     if not any(
         marker in serial

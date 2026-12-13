@@ -1,4 +1,4 @@
-# C_OS Linux build helpers. The bootable system is Alpine Linux x86_64.
+# ZenOS Linux build helpers. The bootable system is Alpine Linux x86_64.
 .DEFAULT_GOAL := help
 
 ALPINE_VERSION ?= 3.25
@@ -11,8 +11,8 @@ PYTHON ?= python3
 
 help:
 	@printf '%s\n' \
-	  'C_OS Linux — Alpine x86_64' \
-	  '  make alpine-test  Run C_OS Alpine helper tests and syntax checks' \
+	  'ZenOS Linux — Alpine x86_64' \
+	  '  make alpine-test  Run ZenOS Alpine helper tests and syntax checks' \
 	  '  make lde-test     Run the vendored LDE tests (requires Pillow)' \
 	  '  make test         Run both helper and LDE regression suites' \
 	  '  make alpine-iso   Build the bootable Alpine ISO (requires Alpine root or Docker)' \

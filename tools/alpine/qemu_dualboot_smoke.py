@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the C_OS UEFI dual-boot installer against a disposable QEMU disk."""
+"""Exercise the ZenOS UEFI dual-boot installer against a disposable QEMU disk."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ import time
 
 ESP_GUID = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 LINUX_GUID = "0fc63daf-8483-4772-8e79-3d69d8477de4"
-WINDOWS_SENTINEL = b"C_OS QEMU TEST WINDOWS BOOT MANAGER\n"
-FALLBACK_SENTINEL = b"C_OS QEMU TEST ORIGINAL EFI FALLBACK\n"
+WINDOWS_SENTINEL = b"ZENOS QEMU TEST WINDOWS BOOT MANAGER\n"
+FALLBACK_SENTINEL = b"ZENOS QEMU TEST ORIGINAL EFI FALLBACK\n"
 
 TEST_INSTALLER = r'''#!/bin/sh
 set -eu
@@ -88,7 +88,7 @@ if ! awk -v path="$EFI_VARS_PATH" \
 fi
 
 # Seed an existing Windows firmware entry. The installer must leave it intact
-# while adding a separate C_OS entry to this disposable OVMF variable store.
+# while adding a separate ZenOS entry to this disposable OVMF variable store.
 efibootmgr -c -d /dev/vda -p 1 -L 'Windows Boot Manager' \
     -l '\EFI\Microsoft\Boot\bootmgfw.efi' || fail_test seed_windows_nvram_entry
 
@@ -105,11 +105,11 @@ CONFIG_FILE=
 
 ESP_MOUNT=$(mktemp -d /run/c-os-qemu-test-esp.XXXXXX) || fail_test esp_mountpoint
 mount -t vfat -o ro,nosuid,nodev,noexec /dev/vda1 "$ESP_MOUNT" || fail_test mount_esp
-printf '%s\n' 'C_OS QEMU TEST WINDOWS BOOT MANAGER' | \
+printf '%s\n' 'ZENOS QEMU TEST WINDOWS BOOT MANAGER' | \
     cmp - "$ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi" || fail_test windows_file_changed
-printf '%s\n' 'C_OS QEMU TEST ORIGINAL EFI FALLBACK' | \
+printf '%s\n' 'ZENOS QEMU TEST ORIGINAL EFI FALLBACK' | \
     cmp - "$ESP_MOUNT/EFI/BOOT/BOOTX64.EFI" || fail_test fallback_file_changed
-[ -s "$ESP_MOUNT/EFI/C_OS/grubx64.efi" ] || fail_test missing_c_os_efi_loader
+[ -s "$ESP_MOUNT/EFI/ZenOS/grubx64.efi" ] || fail_test missing_zenos_efi_loader
 umount "$ESP_MOUNT" || fail_test unmount_esp
 rmdir "$ESP_MOUNT"
 ESP_MOUNT=
@@ -117,6 +117,10 @@ ESP_MOUNT=
 ROOT_MOUNT=$(mktemp -d /run/c-os-qemu-test-root.XXXXXX) || fail_test root_mountpoint
 mount -t ext4 -o ro,noload /dev/vda2 "$ROOT_MOUNT" || fail_test mount_installed_root
 [ -s "$ROOT_MOUNT/boot/grub/grub.cfg" ] || fail_test missing_grub_config
+grep -Fq 'NAME="ZenOS"' "$ROOT_MOUNT/etc/os-release" || fail_test missing_zenos_os_release
+grep -Fq 'PRETTY_NAME="ZenOS Linux' "$ROOT_MOUNT/etc/os-release" || fail_test wrong_zenos_pretty_name
+grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"' "$ROOT_MOUNT/etc/default/grub" || fail_test wrong_zenos_grub_branding
+grep -Fq 'ZenOS' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_zenos_grub_menuentry
 grep -Fq 'vmlinuz-virt' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_linux_menuentry
 grep -Fq "menuentry 'Windows Boot Manager'" "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_windows_menuentry
 grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
@@ -128,15 +132,15 @@ ROOT_MOUNT=
 
 efibootmgr -v > /run/c-os-qemu-dualboot-efibootmgr.log 2>&1 || fail_test read_uefi_entries
 grep -Fq 'Windows Boot Manager' /run/c-os-qemu-dualboot-efibootmgr.log || fail_test lost_windows_nvram_entry
-grep -Fq 'C_OS' /run/c-os-qemu-dualboot-efibootmgr.log || fail_test missing_c_os_nvram_entry
-grep -Fq '\EFI\C_OS\grubx64.efi' /run/c-os-qemu-dualboot-efibootmgr.log || fail_test wrong_c_os_nvram_path
+grep -Fq 'ZenOS' /run/c-os-qemu-dualboot-efibootmgr.log || fail_test missing_zenos_nvram_entry
+grep -Fq '\EFI\ZenOS\grubx64.efi' /run/c-os-qemu-dualboot-efibootmgr.log || fail_test wrong_zenos_nvram_path
 sfdisk --dump /dev/vda > /run/c-os-qemu-dualboot-partitions.after || fail_test read_partition_table
 serial C_OS_DUALBOOT_TEST_PASS
 exit 0
 '''
 
 TEST_OPENRC = r'''#!/sbin/openrc-run
-description="Run the disposable C_OS dual-boot QEMU integration test"
+description="Run the disposable ZenOS dual-boot QEMU integration test"
 
 depend() {
     after networking c-os-network-status
@@ -299,9 +303,9 @@ def create_test_iso(iso: pathlib.Path, work_dir: pathlib.Path) -> pathlib.Path:
     xorriso = shutil.which("xorriso")
     if not xorriso:
         raise RuntimeError("xorriso is required to create the test-only ISO overlay")
-    original_overlay = work_dir / "c-os.apkovl.original.tar.gz"
-    updated_overlay = work_dir / "c-os.apkovl.test.tar.gz"
-    test_iso = work_dir / "c_os-dualboot-test.iso"
+    original_overlay = work_dir / "zenos.apkovl.original.tar.gz"
+    updated_overlay = work_dir / "zenos.apkovl.test.tar.gz"
+    test_iso = work_dir / "zenos-dualboot-test.iso"
     run(
         [
             xorriso,
@@ -310,7 +314,7 @@ def create_test_iso(iso: pathlib.Path, work_dir: pathlib.Path) -> pathlib.Path:
             "-indev",
             str(iso),
             "-extract",
-            "/c-os.apkovl.tar.gz",
+            "/zenos.apkovl.tar.gz",
             str(original_overlay),
         ]
     )
@@ -327,7 +331,7 @@ def create_test_iso(iso: pathlib.Path, work_dir: pathlib.Path) -> pathlib.Path:
             "replay",
             "-map",
             str(updated_overlay),
-            "/c-os.apkovl.tar.gz",
+            "/zenos.apkovl.tar.gz",
             "-commit",
         ],
         timeout=180,
@@ -347,7 +351,7 @@ def prepare_test_disk(disk_image: pathlib.Path, work_dir: pathlib.Path) -> str:
         "unit: sectors\n"
         "\n"
         f"start=2048, size=1048576, type={ESP_GUID}, name=\"Windows ESP\"\n"
-        f"start=1050624, type={LINUX_GUID}, name=\"C_OS root\"\n"
+        f"start=1050624, type={LINUX_GUID}, name=\"ZENOS_ROOT\"\n"
     )
     run([sfdisk, "--wipe", "always", "--wipe-partitions", "always", str(disk_image)], input_text=partition_script)
     table_before = run([sfdisk, "--dump", str(disk_image)]).stdout
@@ -444,13 +448,13 @@ def inspect_installed_test_disk(
         esp_mounted = True
         windows_loader = esp_mount / "EFI" / "Microsoft" / "Boot" / "bootmgfw.efi"
         fallback_loader = esp_mount / "EFI" / "BOOT" / "BOOTX64.EFI"
-        c_os_loader = esp_mount / "EFI" / "C_OS" / "grubx64.efi"
+        zenos_loader = esp_mount / "EFI" / "ZenOS" / "grubx64.efi"
         if windows_loader.read_bytes() != WINDOWS_SENTINEL:
             raise RuntimeError("the Windows Boot Manager file changed on the ESP")
         if fallback_loader.read_bytes() != FALLBACK_SENTINEL:
             raise RuntimeError("the existing EFI/BOOT fallback loader changed")
-        if not c_os_loader.is_file() or c_os_loader.stat().st_size == 0:
-            raise RuntimeError("the C_OS EFI loader was not installed in EFI/C_OS")
+        if not zenos_loader.is_file() or zenos_loader.stat().st_size == 0:
+            raise RuntimeError("the ZenOS EFI loader was not installed in EFI/ZenOS")
         run(privileged_command([shutil.which("umount") or "umount", str(esp_mount)]))
         esp_mounted = False
 

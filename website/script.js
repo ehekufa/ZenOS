@@ -1,8 +1,8 @@
 const copy = {
   ru: {
-    "meta.title": "C_OS Linux — Alpine x86_64",
-    "meta.description": "C_OS Linux — экспериментальная Alpine Linux x86_64 система с существующей оболочкой LDE на Wayland/Sway.",
-    "brand.home": "C_OS Linux — наверх",
+    "meta.title": "ZenOS Linux — Alpine x86_64",
+    "meta.description": "ZenOS Linux — экспериментальная Alpine Linux x86_64 система с существующей оболочкой LDE на Wayland/Sway.",
+    "brand.home": "ZenOS Linux — наверх",
     "nav.label": "Основная навигация",
     "nav.system": "Система",
     "nav.apps": "Приложения",
@@ -14,11 +14,11 @@ const copy = {
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
     "hero.titleA": "Linux, без лишнего.",
     "hero.titleB": "Свой путь к рабочему столу.",
-    "hero.lede": "C_OS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.",
+    "hero.lede": "ZenOS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.",
     "hero.actionBuilds": "Открыть сборки",
     "hero.actionSource": "Исходный код",
     "hero.note": "ISO считается проверенным только после успешного CI: лимит размера и загрузка в QEMU.",
-    "profile.label": "Профиль C_OS Linux",
+    "profile.label": "Профиль ZenOS Linux",
     "profile.caption": "LIVE IMAGE PROFILE",
     "profile.subtitle": "LDE включена · дополнительные приложения по выбору",
     "profile.desktop": "LDE · Sway · foot",
@@ -31,10 +31,10 @@ const copy = {
     "facts.iso": "жёсткий предел ISO",
     "system.eyebrow": "ПРОСТАЯ ОСНОВА",
     "system.title": "Alpine в основе. Только нужное на старте.",
-    "system.lede": "Настоящее Linux-ядро и Alpine userland. C_OS включает существующую оболочку LDE, Sway-композитор и графический установщик.",
+    "system.lede": "Настоящее Linux-ядро и Alpine userland. ZenOS включает существующую оболочку LDE, Sway-композитор и графический установщик.",
     "system.cardDesktop": "Оболочка LDE",
     "system.cardDesktopCopy": "LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.",
-    "system.cardLauncher": "C_OS Launcher",
+    "system.cardLauncher": "ZenOS Launcher",
     "system.cardLauncherCopy": "Текстовые инструменты live-сеанса для сети, App Center и штатной настройки Alpine.",
     "system.cardApps": "App Center",
     "system.cardAppsCopy": "Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.",
@@ -66,9 +66,9 @@ const copy = {
     "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
   },
   en: {
-    "meta.title": "C_OS Linux — Alpine x86_64",
-    "meta.description": "C_OS Linux is an experimental Alpine Linux x86_64 system with the existing LDE desktop on Wayland/Sway.",
-    "brand.home": "C_OS Linux — back to top",
+    "meta.title": "ZenOS Linux — Alpine x86_64",
+    "meta.description": "ZenOS Linux is an experimental Alpine Linux x86_64 system with the existing LDE desktop on Wayland/Sway.",
+    "brand.home": "ZenOS Linux — back to top",
     "nav.label": "Primary navigation",
     "nav.system": "System",
     "nav.apps": "Apps",
@@ -80,11 +80,11 @@ const copy = {
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
     "hero.titleA": "Linux, without the extra weight.",
     "hero.titleB": "A desktop on your terms.",
-    "hero.lede": "C_OS Linux is a compact experimental Alpine system with the existing LDE desktop on Wayland/Sway. The live image boots straight to the desktop; add other apps from Alpine repositories.",
+    "hero.lede": "ZenOS Linux is a compact experimental Alpine system with the existing LDE desktop on Wayland/Sway. The live image boots straight to the desktop; add other apps from Alpine repositories.",
     "hero.actionBuilds": "View builds",
     "hero.actionSource": "Source code",
     "hero.note": "Treat an ISO as verified only after CI passes its size gate and QEMU boot check.",
-    "profile.label": "C_OS Linux profile",
+    "profile.label": "ZenOS Linux profile",
     "profile.caption": "LIVE IMAGE PROFILE",
     "profile.subtitle": "LDE included · add apps when you need them",
     "profile.desktop": "LDE · Sway · foot",
@@ -98,10 +98,10 @@ const copy = {
     "system.eyebrow": "A SMALL BASE",
     "system.titleA": "Alpine underneath.",
     "system.titleB": "Only the essentials at boot.",
-    "system.lede": "A real Linux kernel and Alpine userland. C_OS includes the existing LDE shell, Sway compositor, and graphical installer.",
+    "system.lede": "A real Linux kernel and Alpine userland. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
     "system.cardDesktop": "LDE desktop shell",
     "system.cardDesktopCopy": "LDE provides the panel, application menu, and settings on Sway/wlroots; no desktop download is needed at boot.",
-    "system.cardLauncher": "C_OS Launcher",
+    "system.cardLauncher": "ZenOS Launcher",
     "system.cardLauncherCopy": "A live-session recovery menu for networking, App Center, and Alpine's standard setup tools.",
     "system.cardApps": "App Center",
     "system.cardAppsCopy": "Selected applications install from Alpine repositories with apk, keeping the base ISO lean.",
@@ -140,7 +140,7 @@ const siteNav = document.getElementById("siteNav");
 let language = "ru";
 
 try {
-  const saved = localStorage.getItem("cos-linux-site-language");
+  const saved = localStorage.getItem("zenos-linux-site-language");
   if (saved === "ru" || saved === "en") language = saved;
 } catch (_) {
   // The page remains usable when browser storage is disabled.
@@ -166,7 +166,7 @@ function setLanguage(next) {
     languageToggle.textContent = language === "ru" ? "EN" : "RU";
     languageToggle.setAttribute("aria-pressed", language === "en" ? "true" : "false");
   }
-  try { localStorage.setItem("cos-linux-site-language", language); } catch (_) { /* optional */ }
+  try { localStorage.setItem("zenos-linux-site-language", language); } catch (_) { /* optional */ }
 }
 
 function closeMenu() {

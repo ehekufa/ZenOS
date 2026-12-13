@@ -1,4 +1,4 @@
-# LDE — Light Desktop Environment (оболочка C_OS на Sway/wlroots).
+# LDE — Light Desktop Environment (оболочка ZenOS на Sway/wlroots).
 .DEFAULT_GOAL := help
 
 PYTHON ?= python3
@@ -11,7 +11,7 @@ VERSION := $(shell $(PYTHON) -c 'import lde; print(lde.__version__)' 2>/dev/null
 
 help:
 	@printf '%s\n' \
-	  'LDE $(VERSION) — лёгкая оболочка рабочего стола для C_OS' \
+	  'LDE $(VERSION) — лёгкая оболочка рабочего стола для ZenOS' \
 	  '' \
 	  '  make test        Все тесты + проверка синтаксиса + размер зависимостей' \
 	  '  make test-fast   Только модульные тесты' \

@@ -323,7 +323,7 @@ class StorePanel:
             if apk_ok and flatpak_ok:
                 text = "APK: системно · Flathub: в профиль пользователя"
             elif apk_ok:
-                text = "Alpine APK доступен · Flatpak установится после установки C_OS на диск"
+                text = "Alpine APK доступен · Flatpak установится после установки ZenOS на диск"
             elif flatpak_ok:
                 text = "Flathub доступен в профиле пользователя · Alpine APK недоступен"
             else:

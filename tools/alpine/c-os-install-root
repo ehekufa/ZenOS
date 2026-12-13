@@ -1,5 +1,5 @@
 #!/bin/sh
-# Root-only worker for the graphical C_OS installer.
+# Root-only worker for the graphical ZenOS installer.
 set -eu
 
 LIVE_USER=c-os-live
@@ -8,13 +8,14 @@ PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 export PATH
 PACKAGE_LIST=/usr/local/lib/c-os-packages.sh
 [ -r "$PACKAGE_LIST" ] || {
-    printf 'C_OS installer: package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
+    printf 'ZenOS installer: package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
     exit 1
 }
 . "$PACKAGE_LIST"
 
 BACKUP_DIR=
 LIVE_STATE_SAVED=0
+ZENOS_SETUP_DISK=
 DUALBOOT_ROOT_MOUNT=
 DUALBOOT_ESP_MOUNT=
 DUALBOOT_DEV_BIND=
@@ -30,7 +31,7 @@ message() {
 }
 
 fail() {
-    message "C_OS installer: $*" >&2
+    message "ZenOS installer: $*" >&2
     exit 1
 }
 
@@ -189,7 +190,7 @@ esp_has_windows_bootloader() {
         return 1
     fi
     windows_loader=$probe_dir/EFI/Microsoft/Boot/bootmgfw.efi
-    if [ -s "$windows_loader" ] && [ ! -e "$probe_dir/EFI/C_OS" ]; then
+    if [ -s "$windows_loader" ] && [ ! -e "$probe_dir/EFI/ZenOS" ]; then
         result=0
     else
         result=1
@@ -247,7 +248,7 @@ validate_dualboot_targets() {
     install_root_partition=$1
     install_esp_partition=$2
     [ -d /sys/firmware/efi ] || \
-        fail "dual boot requires that C_OS was started in UEFI mode"
+        fail "dual boot requires that ZenOS was started in UEFI mode"
     is_eligible_dualboot_root_partition "$install_root_partition" || \
         fail "the selected Linux partition is mounted, too small, or is not a GPT Linux filesystem partition"
     is_eligible_dualboot_esp "$install_esp_partition" || \
@@ -261,7 +262,7 @@ validate_dualboot_targets() {
     [ "$install_root_partition" != "$install_esp_partition" ] || \
         fail "the Linux partition and EFI System Partition must be different partitions"
     esp_has_windows_bootloader "$install_esp_partition" || \
-        fail "the selected EFI partition must contain EFI/Microsoft/Boot/bootmgfw.efi and must not already contain EFI/C_OS"
+        fail "the selected EFI partition must contain EFI/Microsoft/Boot/bootmgfw.efi and must not already contain EFI/ZenOS"
     install_disk=$root_disk
 }
 
@@ -272,7 +273,7 @@ preflight() {
         full-disk) ;;
         dualboot)
             [ -d /sys/firmware/efi ] || \
-                fail "dual boot is available only when C_OS is started in UEFI mode"
+                fail "dual boot is available only when ZenOS is started in UEFI mode"
             ;;
         *) fail "unknown installer preflight mode" ;;
     esac
@@ -469,6 +470,7 @@ backup_live_state() {
         etc/passwd etc/group etc/shadow etc/gshadow \
         etc/apk/world etc/apk/protected_paths.d/lbu.list \
         etc/doas.conf etc/hostname etc/hosts etc/inittab \
+        etc/os-release etc/issue etc/issue.net etc/default/grub \
         etc/network/interfaces etc/runlevels/default \
         etc/greetd/config.toml etc/sway \
         etc/init.d/c-os-home etc/init.d/c-os-network-status \
@@ -518,7 +520,7 @@ is_mountpoint_path() {
 
 ensure_efi_variables_mounted() {
     [ -d /sys/firmware/efi ] || \
-        fail "dual boot requires that C_OS was started in UEFI mode"
+        fail "dual boot requires that ZenOS was started in UEFI mode"
     [ -d "$EFI_VARS_PATH" ] || \
         fail "the EFI variables mount point is unavailable; no partition has been formatted"
     efivars_type=$(awk -v path="$EFI_VARS_PATH" \
@@ -654,7 +656,7 @@ prepare_installed_system() {
 
     cat > /etc/init.d/c-os-home <<EOF
 #!/sbin/openrc-run
-description="Prepare the first C_OS desktop home directory"
+description="Prepare the first ZenOS desktop home directory"
 
 C_OS_HOME_UID=$install_uid
 C_OS_HOME_GID=$install_gid
@@ -714,7 +716,7 @@ EOF
     # greetd owns tty1 in the installed system; leave the other recovery gettys.
     live_getty='tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1'
     grep -qF "$live_getty" /etc/inittab || \
-        fail "the live console configuration is missing; reboot from the current C_OS ISO"
+        fail "the live console configuration is missing; reboot from the current ZenOS ISO"
     sed -i 's@^tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1$@# tty1 is managed by greetd@' /etc/inittab
 
     mkdir -p /etc/greetd /etc/runlevels/default
@@ -774,8 +776,12 @@ EOF
     include_lbu_files \
         /etc/apk/world \
         /etc/doas.conf \
+        /etc/default/grub \
         /etc/hostname \
         /etc/hosts \
+        /etc/issue \
+        /etc/issue.net \
+        /etc/os-release \
         /etc/inittab \
         /etc/greetd/config.toml \
         /etc/init.d/c-os-home \
@@ -798,6 +804,44 @@ EOF
     include_lbu_files /etc/sway/config /etc/sway/lde-shortcuts.conf
 }
 
+# Alpine setup-disk rewrites /etc/default/grub and hard-codes the EFI vendor
+# directory; patch a temporary copy so full-disk installs retain ZenOS branding.
+prepare_zenos_setup_disk() {
+    setup_disk_source=$(command -v setup-disk 2>/dev/null) || \
+        fail "Alpine setup-disk is unavailable"
+    [ -r "$setup_disk_source" ] || \
+        fail "Alpine setup-disk cannot be read for ZenOS branding"
+    grep -Fq 'bootloader-id=alpine' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected GRUB EFI loader ID"
+    grep -Fq 'EFI/alpine' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected EFI loader path"
+    grep -Fq 'GRUB_DISABLE_RECOVERY=true' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected GRUB configuration template"
+
+    ZENOS_SETUP_DISK=$BACKUP_DIR/setup-disk-zenos
+    sed \
+        -e 's/--bootloader-id=alpine/--bootloader-id=ZenOS/g' \
+        -e 's@EFI/alpine@EFI/ZenOS@g' \
+        -e 's/menu title Alpine Linux/menu title ZenOS Linux/g' \
+        -e 's@/Alpine Linux (@/ZenOS Linux (@g' \
+        -e '/GRUB_DISABLE_RECOVERY=true/a\
+GRUB_DISTRIBUTOR="ZenOS"' \
+        "$setup_disk_source" > "$ZENOS_SETUP_DISK" || \
+        fail "could not prepare Alpine setup-disk for ZenOS branding"
+    sh -n "$ZENOS_SETUP_DISK" || \
+        fail "the ZenOS setup-disk helper has invalid shell syntax"
+
+    grep -Fq 'bootloader-id=ZenOS' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'EFI/ZenOS' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'menu title ZenOS Linux' "$ZENOS_SETUP_DISK" || \
+        fail "Alpine setup-disk did not accept all ZenOS bootloader branding changes"
+    if grep -Fq 'EFI/alpine' "$ZENOS_SETUP_DISK" || \
+        grep -Fq 'bootloader-id=alpine' "$ZENOS_SETUP_DISK"; then
+        fail "Alpine setup-disk still contains an unbranded EFI loader path"
+    fi
+}
+
 install_system() {
     config_file=$1
     read_install_config "$config_file"
@@ -809,12 +853,13 @@ install_system() {
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
 
+    prepare_zenos_setup_disk
     message "Preparing the LDE desktop, login service, networking, and first user account..."
     prepare_installed_system
     message "Installing Alpine Linux and LDE on $install_disk. The selected disk will be erased."
 
     set +e
-    ERASE_DISKS="$install_disk" setup-disk -m sys "$install_disk"
+    ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"
     install_status=$?
     set -e
     restore_live_state
@@ -825,7 +870,7 @@ install_system() {
 
     printf '%s\n' installed > "$SUCCESS_MARKER"
     chmod 0600 "$SUCCESS_MARKER"
-    message "C_OS installation completed. Reboot when ready."
+    message "ZenOS installation completed. Reboot when ready."
 }
 
 hash_efi_microsoft_tree() {
@@ -842,8 +887,8 @@ snapshot_esp_integrity() {
     windows_loader=$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi
     [ -s "$windows_loader" ] || \
         fail "Windows Boot Manager was not found on the selected EFI partition"
-    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/C_OS" ] || \
-        fail "EFI/C_OS already exists; refusing to overwrite files on the EFI partition"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/ZenOS" ] || \
+        fail "EFI/ZenOS already exists; refusing to overwrite files on the EFI partition"
     DUALBOOT_WINDOWS_HASH=$(hash_efi_microsoft_tree) || \
         fail "could not verify Windows EFI files"
     fallback_file=$DUALBOOT_ESP_MOUNT/EFI/BOOT/BOOTX64.EFI
@@ -878,9 +923,9 @@ verify_esp_integrity() {
             fail "the EFI fallback loader was restored after an unexpected change; do not reboot until the EFI partition is checked"
         fi
     elif [ -e "$fallback_file" ]; then
-        if cmp -s "$fallback_file" "$DUALBOOT_ESP_MOUNT/EFI/C_OS/grubx64.efi"; then
+        if cmp -s "$fallback_file" "$DUALBOOT_ESP_MOUNT/EFI/ZenOS/grubx64.efi"; then
             rm -f "$fallback_file" || \
-                fail "could not remove an unexpected C_OS EFI fallback copy"
+                fail "could not remove an unexpected ZenOS EFI fallback copy"
             sync
         fi
         fail "an EFI fallback loader appeared unexpectedly; do not reboot until the EFI partition is checked"
@@ -907,7 +952,7 @@ install_dualboot_system() {
     nvram_before=$(efibootmgr -v 2>&1) || \
         fail "UEFI boot variables are unavailable; no partition has been formatted"
     case "$nvram_before" in
-        *"C_OS"*) fail "a C_OS UEFI boot entry already exists; remove it or choose another installation target" ;;
+        *"ZenOS"*) fail "a ZenOS UEFI boot entry already exists; remove it or choose another installation target" ;;
     esac
     windows_nvram_before=$(printf '%s\n' "$nvram_before" | grep -i 'Windows Boot Manager' || true)
 
@@ -926,7 +971,7 @@ install_dualboot_system() {
     message "Preparing the LDE desktop and account before formatting the selected Linux partition..."
     prepare_installed_system
     message "Formatting only $install_root_partition as ext4. The ESP and other partitions will not be formatted."
-    mkfs.ext4 -F -L C_OS_ROOT "$install_root_partition" || \
+    mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition" || \
         fail "could not format the selected Linux partition"
     mount -t ext4 "$install_root_partition" "$DUALBOOT_ROOT_MOUNT" || \
         fail "could not mount the newly formatted Linux partition"
@@ -958,11 +1003,11 @@ install_dualboot_system() {
 
     mount -t vfat -o rw,nosuid,nodev,noexec \
         "$install_esp_partition" "$DUALBOOT_ESP_MOUNT" || \
-        fail "could not mount the selected EFI partition for adding C_OS files"
+        fail "could not mount the selected EFI partition for adding ZenOS files"
     [ -s "$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi" ] || \
-        fail "Windows Boot Manager disappeared before C_OS was installed"
-    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/C_OS" ] || \
-        fail "EFI/C_OS appeared unexpectedly; refusing to overwrite EFI files"
+        fail "Windows Boot Manager disappeared before ZenOS was installed"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/ZenOS" ] || \
+        fail "EFI/ZenOS appeared unexpectedly; refusing to overwrite EFI files"
 
     mkdir -p "$DUALBOOT_ROOT_MOUNT/boot/efi" "$DUALBOOT_ROOT_MOUNT/etc/grub.d" \
         "$DUALBOOT_ROOT_MOUNT/etc/default" "$DUALBOOT_ROOT_MOUNT/boot/grub"
@@ -975,7 +1020,7 @@ install_dualboot_system() {
 
     cat > "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows" <<EOF
 #!/bin/sh
-cat <<'C_OS_WINDOWS_MENU'
+cat <<'ZENOS_WINDOWS_MENU'
 menuentry 'Windows Boot Manager' --class windows {
     insmod part_gpt
     insmod fat
@@ -983,7 +1028,7 @@ menuentry 'Windows Boot Manager' --class windows {
     search --no-floppy --fs-uuid --set=root $esp_uuid
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
-C_OS_WINDOWS_MENU
+ZENOS_WINDOWS_MENU
 EOF
     chmod 0755 "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows"
     grub_modules=sd-mod,usb-storage,ext4
@@ -994,6 +1039,7 @@ EOF
     esac
     cat > "$DUALBOOT_ROOT_MOUNT/etc/default/grub" <<EOF
 GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="ZenOS"
 GRUB_DISABLE_SUBMENU=y
 GRUB_DISABLE_RECOVERY=true
 GRUB_CMDLINE_LINUX_DEFAULT="modules=$grub_modules quiet rootfstype=ext4"
@@ -1008,9 +1054,9 @@ EOF
     mount --bind /proc "$DUALBOOT_PROC_BIND" || fail "could not prepare /proc for the GRUB configuration"
     mount --bind /sys "$DUALBOOT_SYS_BIND" || fail "could not prepare /sys for the GRUB configuration"
     chroot "$DUALBOOT_ROOT_MOUNT" /usr/sbin/grub-mkconfig -o /boot/grub/grub.cfg || \
-        fail "could not generate the C_OS and Windows GRUB menu"
+        fail "could not generate the ZenOS and Windows GRUB menu"
     grep -Fq 'vmlinuz-virt' "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
-        fail "the generated GRUB menu does not contain the C_OS Linux kernel"
+        fail "the generated GRUB menu does not contain the ZenOS Linux kernel"
     grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
         "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
         fail "the generated GRUB menu does not contain the Windows Boot Manager entry"
@@ -1024,14 +1070,14 @@ EOF
     grub-install --target=x86_64-efi \
         --efi-directory="$DUALBOOT_ESP_MOUNT" \
         --boot-directory="$DUALBOOT_ROOT_MOUNT/boot" \
-        --bootloader-id=C_OS --no-nvram || \
-        fail "could not install the C_OS UEFI loader"
-    [ -s "$DUALBOOT_ESP_MOUNT/EFI/C_OS/grubx64.efi" ] || \
-        fail "the C_OS EFI loader was not written to EFI/C_OS"
+        --bootloader-id=ZenOS --no-nvram || \
+        fail "could not install the ZenOS UEFI loader"
+    [ -s "$DUALBOOT_ESP_MOUNT/EFI/ZenOS/grubx64.efi" ] || \
+        fail "the ZenOS EFI loader was not written to EFI/ZenOS"
     verify_esp_integrity
 
     partition_table_after=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
-        fail "could not recheck the partition table before registering C_OS"
+        fail "could not recheck the partition table before registering ZenOS"
     [ "$partition_table_after" = "$partition_table_before" ] || \
         fail "the partition table changed unexpectedly; inspect the disk before rebooting"
     sync
@@ -1041,12 +1087,12 @@ EOF
     esp_partition_number=$(cat "/sys/class/block/${install_esp_partition#/dev/}/partition" 2>/dev/null || true)
     case "$esp_partition_number" in ''|*[!0-9]*) fail "could not determine the EFI partition number" ;; esac
     efibootmgr -c -d "$install_disk" -p "$esp_partition_number" \
-        -L C_OS -l '\EFI\C_OS\grubx64.efi' || \
-        fail "C_OS was installed, but the UEFI firmware refused to add its boot entry. Windows files were preserved."
+        -L ZenOS -l '\EFI\ZenOS\grubx64.efi' || \
+        fail "ZenOS was installed, but the UEFI firmware refused to add its boot entry. Windows files were preserved."
     nvram_after=$(efibootmgr -v 2>&1) || \
         fail "could not verify the new UEFI boot entry"
-    printf '%s\n' "$nvram_after" | grep -Fq '\EFI\C_OS\grubx64.efi' || \
-        fail "the UEFI C_OS boot entry was not found after registration"
+    printf '%s\n' "$nvram_after" | grep -Fq '\EFI\ZenOS\grubx64.efi' || \
+        fail "the UEFI ZenOS boot entry was not found after registration"
     if [ -n "$windows_nvram_before" ]; then
         while IFS= read -r windows_entry; do
             [ -z "$windows_entry" ] && continue
@@ -1061,12 +1107,12 @@ EOF
     restore_live_state
     printf '%s\n' installed > "$SUCCESS_MARKER"
     chmod 0600 "$SUCCESS_MARKER"
-    message "C_OS dual-boot installation completed. Windows Boot Manager remains available from the GRUB menu."
+    message "ZenOS dual-boot installation completed. Windows Boot Manager remains available from the GRUB menu."
 }
 
 reboot_after_install() {
     require_root
-    [ -f "$SUCCESS_MARKER" ] || fail "no successful C_OS installation is waiting to reboot"
+    [ -f "$SUCCESS_MARKER" ] || fail "no successful ZenOS installation is waiting to reboot"
     rm -f "$SUCCESS_MARKER"
     sync
     reboot

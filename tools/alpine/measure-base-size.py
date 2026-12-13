@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure an extracted Alpine package root against the C_OS base-size budget.
+"""Measure an extracted Alpine package root against the ZenOS base-size budget.
 
 The package tree is measured by logical file lengths. A fixed guard band is
 added for the generated LDE overlay, installer configuration, APK state, and
@@ -78,19 +78,19 @@ def main(argv: list[str] | None = None) -> int:
 
     estimate = package_bytes + args.guard_band_bytes
     print(
-        "Installed C_OS base estimate: "
+        "Installed ZenOS base estimate: "
         f"{package_bytes} package-tree bytes + "
         f"{args.guard_band_bytes} guard-band bytes = {estimate} bytes "
         f"(limit {args.limit_bytes} bytes)."
     )
     if estimate > args.limit_bytes:
         print(
-            f"error: installed C_OS base estimate {estimate} exceeds "
+            f"error: installed ZenOS base estimate {estimate} exceeds "
             f"the {args.limit_bytes}-byte limit",
             file=sys.stderr,
         )
         return 1
-    print("C_OS base size budget: passed.")
+    print("ZenOS base size budget: passed.")
     return 0
 
 

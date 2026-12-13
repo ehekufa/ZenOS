@@ -14,7 +14,7 @@ run_apk() {
 
 show_message() {
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "C_OS App Center" --msgbox "$1" 10 76
+        dialog --title "ZenOS App Center" --msgbox "$1" 10 76
     else
         printf '\n%s\n\n' "$1"
         printf 'Press Enter to continue...'
@@ -108,7 +108,7 @@ main() {
 
     while :; do
         : > "$tmp_dir/category"
-        if ! dialog --title "C_OS App Center" \
+        if ! dialog --title "ZenOS App Center" \
             --menu "Choose a category. Packages are downloaded and installed with Alpine apk." \
             18 78 8 \
             internet "Web and email" \

@@ -1,24 +1,24 @@
-# Custom Alpine mkimage profile for the C_OS live system.
+# Custom Alpine mkimage profile for the ZenOS live system.
 profile_c_os() {
 	profile_base
 	# Use Alpine's prebuilt virt kernel to keep the ISO build free of
 	# per-run kernel compilation. This favors VM/virtio devices and software
 	# rendering over bundled Wi-Fi and physical GPU modules.
 	kernel_flavors="virt"
-	title="C_OS Linux"
-	desc="Alpine Linux x86_64 live desktop with LDE and a graphical C_OS installer."
-	profile_abbrev="cos"
-	image_name="c_os-alpine"
-	output_filename="c_os-alpine.iso"
+	title="ZenOS Linux"
+	desc="ZenOS Linux x86_64 live desktop on Alpine with LDE and a graphical installer."
+	profile_abbrev="zenos"
+	image_name="zenos-alpine"
+	output_filename="zenos-alpine.iso"
 	image_ext="iso"
 	output_format="iso"
 	arch="x86_64"
-	hostname="c-os"
+	hostname="zenos"
 	apkovl="tools/alpine/genapkovl-cos.sh"
 	kernel_addons=
 
 	[ -n "${C_OS_REPO_ROOT:-}" ] || {
-		echo "error: C_OS_REPO_ROOT must point to the C_OS checkout" >&2
+		echo "error: C_OS_REPO_ROOT must point to the ZenOS checkout" >&2
 		return 1
 	}
 	. "$C_OS_REPO_ROOT/tools/alpine/c-os-packages.sh"

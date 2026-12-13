@@ -219,7 +219,7 @@ def uptime() -> str:
 
 
 def hostname() -> str:
-    return _read("/proc/sys/kernel/hostname") or "c-os"
+    return _read("/proc/sys/kernel/hostname") or "zenos"
 
 
 def kernel() -> str:

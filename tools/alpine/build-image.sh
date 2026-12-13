@@ -6,13 +6,13 @@ ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 ALPINE_BRANCH=${ALPINE_BRANCH:-${ALPINE_VERSION}-stable}
 ISO_MAX_BYTES=${ISO_MAX_BYTES:-300000000}
 C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-1000000000}
-BUILD_ROOT=${C_OS_ALPINE_BUILD_ROOT:-$ROOT_DIR/build/alpine-c-os-$ALPINE_VERSION}
+BUILD_ROOT=${C_OS_ALPINE_BUILD_ROOT:-$ROOT_DIR/build/alpine-zenos-$ALPINE_VERSION}
 export ALPINE_VERSION
 APORTS_DIR=$BUILD_ROOT/aports
 OUT_DIR=$BUILD_ROOT/out
 WORK_DIR=$BUILD_ROOT/work
 APK_CACHE_DIR=$BUILD_ROOT/apk-cache
-ISO=$OUT_DIR/c_os-alpine.iso
+ISO=$OUT_DIR/zenos-alpine.iso
 
 if [ "${C_OS_ALPINE_IN_CONTAINER:-0}" != 1 ]; then
     if [ -f /etc/alpine-release ] && command -v apk >/dev/null 2>&1; then
@@ -28,7 +28,7 @@ if [ "${C_OS_ALPINE_IN_CONTAINER:-0}" != 1 ]; then
             --env "C_OS_BASE_MAX_BYTES=$C_OS_BASE_MAX_BYTES" \
             --env "C_OS_BUILD_UID=$(id -u)" \
             --env "C_OS_BUILD_GID=$(id -g)" \
-            --env "C_OS_ALPINE_BUILD_ROOT=/work/build/alpine-c-os-$ALPINE_VERSION" \
+            --env "C_OS_ALPINE_BUILD_ROOT=/work/build/alpine-zenos-$ALPINE_VERSION" \
             "alpine:$ALPINE_VERSION" \
             /bin/sh -ec 'C_OS_ALPINE_IN_CONTAINER=1 /work/tools/alpine/build-image.sh'
     else
@@ -181,11 +181,11 @@ sed -i 's@^PACKAGES=.* linux-firmware"$@PACKAGES="$PACKAGES linux-$FLAVOR"; case
 HOME=$BUILD_ROOT/home
 export HOME
 mkdir -p "$HOME/.abuild"
-key_name=cos-builder@example.invalid
+key_name=zenos-builder@example.invalid
 key_path=$(find "$HOME/.abuild" -maxdepth 1 -type f \
     -name "$key_name-*.rsa" -print | sort | tail -n 1)
 if [ -z "$key_path" ]; then
-    PACKAGER="C_OS image builder <$key_name>" SUDO= \
+    PACKAGER="ZenOS image builder <$key_name>" SUDO= \
         abuild-keygen -a -n -q
     key_path=$(find "$HOME/.abuild" -maxdepth 1 -type f \
         -name "$key_name-*.rsa" -print | sort | tail -n 1)
@@ -194,14 +194,14 @@ fi
     echo "error: abuild-keygen did not create a key for $key_name" >&2
     exit 1
 }
-export PACKAGER="C_OS image builder <$key_name>"
+export PACKAGER="ZenOS image builder <$key_name>"
 export PACKAGER_PRIVKEY=$key_path
 export PACKAGER_PUBKEY=$key_path.pub
 
 # Alpine mkimage keys apkovl sections from the generator script alone; that
-# script also copies C_OS helpers and vendored LDE files. Discard cached C_OS
+# script also copies ZenOS helpers and vendored LDE files. Discard cached ZenOS
 # overlays so a restored work cache can never embed stale desktop code.
-for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do
+for cached_apkovl in "$WORK_DIR"/apkovl_zenos_*; do
     [ -e "$cached_apkovl" ] || continue
     rm -rf "$cached_apkovl"
 done
@@ -225,13 +225,13 @@ echo "Using Alpine's prebuilt linux-virt kernel; no kernel compilation is perfor
 # Assert that the generated boot overlay contains current session code and the
 # packages requested by /etc/apk/world before spending time on a QEMU boot.
 apkovl_archive=
-for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do
-    [ -f "$cached_apkovl/c-os.apkovl.tar.gz" ] || continue
-    apkovl_archive=$cached_apkovl/c-os.apkovl.tar.gz
+for cached_apkovl in "$WORK_DIR"/apkovl_zenos_*; do
+    [ -f "$cached_apkovl/zenos.apkovl.tar.gz" ] || continue
+    apkovl_archive=$cached_apkovl/zenos.apkovl.tar.gz
     break
 done
 [ -n "$apkovl_archive" ] || {
-    echo "error: mkimage did not create the C_OS boot overlay cache section" >&2
+    echo "error: mkimage did not create the ZenOS boot overlay cache section" >&2
     exit 1
 }
 verify_apkovl() {
@@ -260,8 +260,18 @@ verify_apkovl() {
         echo "error: $verify_label is missing the Sway portal backend configuration" >&2
         return 1
     fi
+    if ! tar -xOzf "$verify_archive" ./etc/os-release | \
+        grep -Fq 'NAME="ZenOS"'; then
+        echo "error: $verify_label does not identify the operating system as ZenOS" >&2
+        return 1
+    fi
+    if ! tar -xOzf "$verify_archive" ./etc/default/grub | \
+        grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"'; then
+        echo "error: $verify_label does not brand the installed GRUB menu as ZenOS" >&2
+        return 1
+    fi
 }
-verify_apkovl "$apkovl_archive" "C_OS boot overlay"
+verify_apkovl "$apkovl_archive" "ZenOS boot overlay"
 
 [ -s "$ISO" ] || {
     echo "error: mkimage did not create $ISO" >&2
@@ -271,10 +281,10 @@ verify_apkovl "$apkovl_archive" "C_OS boot overlay"
 # Checking only the mkimage section cache is insufficient: stale output files
 # or a profile merge bug could still leave an older overlay inside the ISO.
 iso_check_dir=$(mktemp -d "$WORK_DIR/c-os-iso-overlay.XXXXXX")
-iso_apkovl=$iso_check_dir/c-os.apkovl.tar.gz
-if ! xorriso -osirrox on -indev "$ISO" -extract /c-os.apkovl.tar.gz "$iso_apkovl"; then
+iso_apkovl=$iso_check_dir/zenos.apkovl.tar.gz
+if ! xorriso -osirrox on -indev "$ISO" -extract /zenos.apkovl.tar.gz "$iso_apkovl"; then
     rm -rf "$iso_check_dir"
-    echo "error: could not extract the C_OS boot overlay from the generated ISO" >&2
+    echo "error: could not extract the ZenOS boot overlay from the generated ISO" >&2
     exit 1
 fi
 if ! verify_apkovl "$iso_apkovl" "generated ISO overlay"; then

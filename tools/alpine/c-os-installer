@@ -1,8 +1,8 @@
 #!/bin/sh
-# Graphical front end for the C_OS LDE disk installer.
+# Graphical front end for the ZenOS LDE disk installer.
 set -u
 
-TITLE="Установка C_OS — LDE"
+TITLE="Установка ZenOS — LDE"
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
 TMP_ROOT=${TMPDIR:-/tmp}
 newline='
@@ -189,17 +189,17 @@ EOF
 
 main() {
     if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
-        show_error "Графический сеанс не запущен. Сначала выберите в C_OS Launcher пункт графической установки."
+        show_error "Графический сеанс не запущен. Сначала выберите в ZenOS Launcher пункт графической установки."
         return 1
     fi
     if [ ! -x "$ROOT_HELPER" ]; then
-        show_error "Не найден системный компонент установщика. Перезагрузитесь с актуального ISO C_OS."
+        show_error "Не найден системный компонент установщика. Перезагрузитесь с актуального ISO ZenOS."
         return 1
     fi
 
     if ! zenity --question --no-markup --title="$TITLE" --width=600 \
         --ok-label="Продолжить" --cancel-label="Закрыть" \
-        --text="Установщик подготовит Alpine Linux с существующей оболочкой LDE, экраном входа greetd и Firefox. Для установки нужен Интернет; системные пакеты и приложения будут загружены.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить C_OS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB."; then
+        --text="Установщик подготовит Alpine Linux с существующей оболочкой LDE, экраном входа greetd и Firefox. Для установки нужен Интернет; системные пакеты и приложения будут загружены.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить ZenOS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB."; then
         return 0
     fi
 
@@ -230,7 +230,7 @@ main() {
         --text="Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
         --add-entry="Ваше имя" \
         --add-entry="Логин (например, user)" \
-        --add-entry="Имя компьютера (например, c-os-pc)" \
+        --add-entry="Имя компьютера (например, zenos-pc)" \
         --separator='|') || return 0
 
     IFS='|' read -r full_name username hostname <<EOF
@@ -308,7 +308,7 @@ EOF
     else
         if ! zenity --question --no-markup --title="$TITLE" --width=720 \
             --ok-label="Отформатировать выбранный раздел" --cancel-label="Назад" \
-            --text="Проверьте план установки.\n\nБудет отформатирован только Linux-раздел $root_partition (ext4); все данные на нём будут удалены.\n\nБез изменений останутся таблица разделов, остальные разделы, EFI System Partition $esp_partition и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. C_OS добавит собственный загрузчик только в EFI/C_OS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись C_OS в UEFI. В меню GRUB будет пункт Windows Boot Manager.\n\nESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного C_OS необходимо отключить. Продолжить?"; then
+            --text="Проверьте план установки.\n\nБудет отформатирован только Linux-раздел $root_partition (ext4); все данные на нём будут удалены.\n\nБез изменений останутся таблица разделов, остальные разделы, EFI System Partition $esp_partition и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. ZenOS добавит собственный загрузчик только в EFI/ZenOS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись ZenOS в UEFI. В меню GRUB будет пункт Windows Boot Manager.\n\nESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного ZenOS необходимо отключить. Продолжить?"; then
             unset password
             return 0
         fi
@@ -334,7 +334,7 @@ EOF
             return 1
         fi
     else
-        if ! run_with_progress "Устанавливаем C_OS в выбранный Linux-раздел и сохраняем Windows-загрузчик." \
+        if ! run_with_progress "Устанавливаем ZenOS в выбранный Linux-раздел и сохраняем Windows-загрузчик." \
             doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"; then
             return 1
         fi
@@ -343,7 +343,7 @@ EOF
     CONFIG_FILE=
 
     if [ "$install_mode" = dualboot ]; then
-        completion_text="Установка завершена. Запись C_OS добавлена в UEFI; в меню GRUB доступны C_OS и Windows Boot Manager. После перезагрузки извлеките ISO из виртуального привода. Secure Boot должен быть отключён для загрузки C_OS. Перезагрузить сейчас?"
+        completion_text="Установка завершена. Запись ZenOS добавлена в UEFI; в меню GRUB доступны ZenOS и Windows Boot Manager. После перезагрузки извлеките ISO из виртуального привода. Secure Boot должен быть отключён для загрузки ZenOS. Перезагрузить сейчас?"
     else
         completion_text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"
     fi

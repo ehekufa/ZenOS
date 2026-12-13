@@ -13,7 +13,7 @@ report_live_status() {
 
 show_live_error() {
     if command -v zenity >/dev/null 2>&1; then
-        zenity --error --no-markup --title="LDE — C_OS" --width=620 \
+        zenity --error --no-markup --title="LDE — ZenOS" --width=620 \
             --text="$1" 2>/dev/null || true
     fi
 }
@@ -23,7 +23,7 @@ if [ "${C_OS_LIVE_SESSION:-0}" != 1 ]; then
 fi
 
 if [ ! -x "$ROOT_HELPER" ]; then
-    show_live_error "Не найден системный компонент C_OS. Перезагрузитесь с актуального ISO."
+    show_live_error "Не найден системный компонент ZenOS. Перезагрузитесь с актуального ISO."
     exit 1
 fi
 

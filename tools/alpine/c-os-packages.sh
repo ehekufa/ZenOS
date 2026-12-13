@@ -1,4 +1,4 @@
-# Shared Alpine package IDs for the live and installed C_OS systems.
+# Shared Alpine package IDs for the live and installed ZenOS systems.
 # Source from build-image.sh, mkimg.zz_c_os.sh, and c-os-install-root.
 # Keep this file to assignments only so it is safe to source in Alpine ash.
 

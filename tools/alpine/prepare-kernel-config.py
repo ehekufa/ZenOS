@@ -113,7 +113,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, type=Path, help="Alpine virt x86_64 kernel config")
     parser.add_argument("--reference", required=True, type=Path, help="Alpine LTS x86_64 config")
-    parser.add_argument("--output", required=True, type=Path, help="generated C_OS kernel config")
+    parser.add_argument("--output", required=True, type=Path, help="generated ZenOS kernel config")
     args = parser.parse_args()
 
     try:
@@ -121,7 +121,7 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     args.output.write_text(result)
-    print(f"Prepared compact C_OS kernel config ({option_count} enabled hardware options).")
+    print(f"Prepared compact ZenOS kernel config ({option_count} enabled hardware options).")
     return 0
 
 

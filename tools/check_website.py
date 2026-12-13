@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check local assets referenced by the static C_OS website."""
+"""Check local assets referenced by the static ZenOS website."""
 
 from __future__ import annotations
 

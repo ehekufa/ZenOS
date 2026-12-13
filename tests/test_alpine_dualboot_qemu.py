@@ -56,7 +56,11 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("chainloader /EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
         self.assertIn("efibootmgr", TEST_INSTALLER)
         self.assertIn(r"-l '\EFI\Microsoft\Boot\bootmgfw.efi'", TEST_INSTALLER)
-        self.assertIn(r"grep -Fq '\EFI\C_OS\grubx64.efi'", TEST_INSTALLER)
+        self.assertIn(r"grep -Fq '\EFI\ZenOS\grubx64.efi'", TEST_INSTALLER)
+        self.assertIn("NAME=\"ZenOS\"", TEST_INSTALLER)
+        self.assertIn("PRETTY_NAME=\"ZenOS Linux", TEST_INSTALLER)
+        self.assertIn("GRUB_DISTRIBUTOR=\"ZenOS\"", TEST_INSTALLER)
+        self.assertIn("missing_zenos_grub_menuentry", TEST_INSTALLER)
 
     def test_test_manifest_avoids_downloading_the_full_desktop(self):
         manifest = (

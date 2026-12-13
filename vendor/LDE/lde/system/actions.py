@@ -244,8 +244,8 @@ class Actions:
 
     def open_installer(self) -> Result:
         if proc.spawn(["c-os-installer"]):
-            return Result.success("Запускаю установщик C_OS")
-        return Result.failure("Установщик C_OS не установлен в этой системе")
+            return Result.success("Запускаю установщик ZenOS")
+        return Result.failure("Установщик ZenOS не установлен в этой системе")
 
     def screenshot(self) -> Result:
         if not proc.which("grim"):

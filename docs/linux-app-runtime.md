@@ -1,16 +1,16 @@
-# C_OS Linux: LDE, App Center и runtime пакетов
+# ZenOS Linux: LDE, App Center и runtime пакетов
 
-C_OS использует Alpine Linux 3.25 x86_64 и существующую оболочку **LDE (Light Desktop Environment)** из vendored upstream-копии `vendor/LDE` (commit `20703e64167c3aa3d40cf9aa08f9df207fa83e4e`). LDE работает как Wayland layer-shell клиент под Sway/wlroots: сама оболочка предоставляет панель, меню приложений, оконный switcher, быстрые настройки, настройки темы и магазин с двумя источниками — Alpine APK и пользовательский Flathub. Она присутствует и в live ISO, и в установленной системе; сетевое подключение для запуска desktop не нужно.
+ZenOS использует Alpine Linux 3.25 x86_64 и существующую оболочку **LDE (Light Desktop Environment)** из vendored upstream-копии `vendor/LDE` (commit `20703e64167c3aa3d40cf9aa08f9df207fa83e4e`). LDE работает как Wayland layer-shell клиент под Sway/wlroots: сама оболочка предоставляет панель, меню приложений, оконный switcher, быстрые настройки, настройки темы и магазин с двумя источниками — Alpine APK и пользовательский Flathub. Она присутствует и в live ISO, и в установленной системе; сетевое подключение для запуска desktop не нужно.
 
-Alpine `py3-wayland` предоставляет core Wayland binding. Во время сборки C_OS PyWayland scanner получает core `wayland.xml`, stable `xdg-shell.xml` и закреплённый wlroots layer-shell XML из `tools/alpine/vendor/`, создаёт недостающие protocol packages и проверяет их импорт с core-модулями из `py3-wayland`. C_OS ставит их в live image; установщик явно сохраняет исходники LDE, исполняемые wrappers, Sway-конфигурацию и оба сгенерированных protocol packages в Alpine local backup, чтобы после `setup-disk` в установленной системе запускалась та же оболочка.
+Alpine `py3-wayland` предоставляет core Wayland binding. Во время сборки ZenOS PyWayland scanner получает core `wayland.xml`, stable `xdg-shell.xml` и закреплённый wlroots layer-shell XML из `tools/alpine/vendor/`, создаёт недостающие protocol packages и проверяет их импорт с core-модулями из `py3-wayland`. ZenOS ставит их в live image; установщик явно сохраняет исходники LDE, исполняемые wrappers, Sway-конфигурацию и оба сгенерированных protocol packages в Alpine local backup, чтобы после `setup-disk` в установленной системе запускалась та же оболочка.
 
 ## LDE, запуск и установка приложений
 
-C_OS не скачивает desktop при загрузке. Live overlay содержит Python 3, Pillow, PyWayland, DejaVu, Sway, `foot`, Mesa и нужные библиотеки. При первом старте LDE работает офлайн. В Store категории **Alpine APK** используют системный `apk` и root/doas, а **Flathub** требует установленный Flatpak и устанавливает приложения только в профиль вошедшего пользователя. Flatpak-клиент входит в установленный desktop, но не в live ISO: Flathub-кнопки в live-сеансе сообщают, что установка доступна после установки C_OS на диск.
+ZenOS не скачивает desktop при загрузке. Live overlay содержит Python 3, Pillow, PyWayland, DejaVu, Sway, `foot`, Mesa и нужные библиотеки. При первом старте LDE работает офлайн. В Store категории **Alpine APK** используют системный `apk` и root/doas, а **Flathub** требует установленный Flatpak и устанавливает приложения только в профиль вошедшего пользователя. Flatpak-клиент входит в установленный desktop, но не в live ISO: Flathub-кнопки в live-сеансе сообщают, что установка доступна после установки ZenOS на диск.
 
-На диск ставятся LDE, greetd/agreety, NetworkManager, Thunar, Mousepad и Xarchiver, Flatpak CLI, `gcompat`, PipeWire/WirePlumber и порталы Sway. Браузер и крупные приложения не предустанавливаются. После успешной аутентификации greetd запускает D-Bus-сеанс, PipeWire и Sway с LDE. В live-сеансе отдельно доступен текстовый C_OS App Center для APK-пакетов, сетевых утилит и GPU firmware; его служебные файлы удаляются из целевой системы после подготовки инсталляции.
+На диск ставятся LDE, greetd/agreety, NetworkManager, Thunar, Mousepad и Xarchiver, Flatpak CLI, `gcompat`, PipeWire/WirePlumber и порталы Sway. Браузер и крупные приложения не предустанавливаются. После успешной аутентификации greetd запускает D-Bus-сеанс, PipeWire и Sway с LDE. В live-сеансе отдельно доступен текстовый ZenOS App Center для APK-пакетов, сетевых утилит и GPU firmware; его служебные файлы удаляются из целевой системы после подготовки инсталляции.
 
-Графический установщик Zenity вызывается из builtin пункта **Установить C_OS на диск** в меню LDE. Он проверяет DHCP и разрешение полного package set перед форматированием, отдельно подтверждает стирание выбранного диска и затем использует Alpine `setup-disk`. Установщик ориентирован на стандартную установку одного диска; для RAID, шифрования или нестандартной разметки используется `setup-alpine`.
+Графический установщик Zenity вызывается из builtin пункта **Установить ZenOS на диск** в меню LDE. Он проверяет DHCP и разрешение полного package set перед форматированием, отдельно подтверждает стирание выбранного диска и затем использует Alpine `setup-disk`. Установщик ориентирован на стандартную установку одного диска; для RAID, шифрования или нестандартной разметки используется `setup-alpine`.
 
 ## Источники приложений и размеры
 
@@ -23,7 +23,7 @@ C_OS не скачивает desktop при загрузке. Live overlay со�
 ## Браузеры, файлы и почта
 
 - **Thunar**, **Mousepad** и **Xarchiver** входят в базовый набор установленной системы. Браузер по умолчанию не предустановлен.
-- **Firefox**, **NetSurf** и **Falkon** доступны как дополнительные APK в C_OS App Center; NetSurf может ограниченно работать с современными сайтами, а QtWebEngine увеличивает установку.
+- **Firefox**, **NetSurf** и **Falkon** доступны как дополнительные APK в ZenOS App Center; NetSurf может ограниченно работать с современными сайтами, а QtWebEngine увеличивает установку.
 - **aerc** — терминальный почтовый клиент; **Thunderbird** устанавливается отдельно.
 
 ## Чаты, видео и мультимедиа
