@@ -203,9 +203,27 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertLess(dualboot.index("efibootmgr -v"), dualboot.index("mkfs.ext4"))
         self.assertIn('setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"', dualboot)
         self.assertIn('sfdisk --dump "$install_disk"', dualboot)
-        self.assertIn('blkid -p -o export "$install_root_partition"', dualboot)
-        self.assertIn('blkid -p -o export "$install_esp_partition"', dualboot)
-        self.assertIn('awk -F= \'$1 == "UUID" { print $2; exit }\'', dualboot)
+        self.assertIn('blkid -p "$install_root_partition"', dualboot)
+        self.assertIn('blkid -p "$install_esp_partition"', dualboot)
+        self.assertIn("root_uuid=$(printf", dualboot)
+        self.assertIn("sed -n", dualboot)
+        sed_program = 's/.*UUID="\\([^"]*\\)".*/\\1/p'
+        cases = [
+            (
+                '/dev/vda2: LABEL="C_OS_ROOT" UUID="6bf716f7-8d92-4725-97e4-74c0ee241dd6" TYPE="ext4"',
+                '6bf716f7-8d92-4725-97e4-74c0ee241dd6',
+            ),
+            ('/dev/vda1: UUID="B3B6-0940" TYPE="vfat"', 'B3B6-0940'),
+        ]
+        for metadata, expected_uuid in cases:
+            result = subprocess.run(
+                ["sed", "-n", sed_program],
+                input=metadata,
+                check=True,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.stdout.strip(), expected_uuid)
         self.assertIn('root=\'$root_uuid\', EFI=\'$esp_uuid\'', dualboot)
         self.assertIn('EFI/Microsoft/Boot/bootmgfw.efi', helper)
         self.assertIn('EFI/C_OS/grubx64.efi', dualboot)
