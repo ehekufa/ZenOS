@@ -23,7 +23,7 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertIn("verify_apkovl() {", build_script)
         self.assertIn("grep -Fq 'LOG_B64='", build_script)
         self.assertIn("./usr/share/applications/zenos-network.desktop", build_script)
-        self.assertIn("20-zenos-managed-devices.conf", build_script)
+        self.assertIn("NetworkManager.conf", build_script)
         self.assertIn("does not tell NetworkManager to manage Ethernet devices", build_script)
         self.assertIn("automatic Ethernet DHCP profile", build_script)
         self.assertIn('networkmanager-wifi', build_script)

@@ -248,13 +248,25 @@ verify_apkovl() {
         return 1
     fi
     if ! tar -xOzf "$verify_archive" \
-        ./etc/NetworkManager/conf.d/20-zenos-managed-devices.conf | \
+        ./etc/NetworkManager/NetworkManager.conf | \
+        grep -Fq 'plugins=keyfile,ifupdown'; then
+        echo "error: $verify_label does not enable the NetworkManager keyfile and ifupdown plugins" >&2
+        return 1
+    fi
+    if ! tar -xOzf "$verify_archive" \
+        ./etc/NetworkManager/NetworkManager.conf | \
+        grep -Fq 'managed=true'; then
+        echo "error: $verify_label does not enable NetworkManager management of ifupdown devices" >&2
+        return 1
+    fi
+    if ! tar -xOzf "$verify_archive" \
+        ./etc/NetworkManager/NetworkManager.conf | \
         grep -Fq 'match-device=type:ethernet'; then
         echo "error: $verify_label does not tell NetworkManager to manage Ethernet devices" >&2
         return 1
     fi
     if ! tar -xOzf "$verify_archive" \
-        ./etc/NetworkManager/conf.d/20-zenos-managed-devices.conf | \
+        ./etc/NetworkManager/NetworkManager.conf | \
         grep -Fq 'match-device=type:wifi'; then
         echo "error: $verify_label does not tell NetworkManager to manage Wi-Fi devices" >&2
         return 1
