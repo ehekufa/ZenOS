@@ -22,12 +22,16 @@ BASE_SIZE_METER = ROOT / "tools/alpine/measure-base-size.py"
 SMOKE = ROOT / "tools/alpine/qemu_smoke.py"
 
 
-def package_set(name):
+def package_text(name):
     text = PACKAGES_FILE.read_text()
     match = re.search(rf"^{name}=\"(.*?)\"$", text, re.MULTILINE | re.DOTALL)
     if match is None:
         raise AssertionError(f"{name} package list was not found")
-    return set(match.group(1).split())
+    return match.group(1)
+
+
+def package_set(name):
+    return set(package_text(name).split())
 
 
 class AlpineGraphicalInstallerTests(unittest.TestCase):
@@ -247,6 +251,18 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn('EFI/BOOT/BOOTX64.EFI"', dualboot)
 
     def test_build_and_install_preflight_share_all_package_sets(self):
+        for variable in (
+            "C_OS_LIVE_PACKAGES",
+            "C_OS_DESKTOP_PACKAGES",
+            "C_OS_DISK_PACKAGES",
+            "C_OS_DUALBOOT_PACKAGES",
+            "C_OS_OPTIONAL_PACKAGES",
+        ):
+            self.assertNotIn(
+                "#", package_text(variable),
+                f"{variable} is word-split into apk args and cannot contain comments",
+            )
+
         desktop_packages = package_set("C_OS_DESKTOP_PACKAGES")
         for package in (
             "py3-wayland",

@@ -15,6 +15,8 @@ seatd seatd-openrc sway swayidle swaylock
 python3 py3-cffi py3-pillow py3-wayland font-dejavu
 "
 
+# Installed desktop packages: Flatpak's isolated runtimes, partial gcompat,
+# PipeWire audio, portal backends, and screenshot/selection helpers for wlroots.
 C_OS_DESKTOP_PACKAGES="
 alpine-conf ca-certificates doas
 python3 py3-cffi py3-pillow py3-wayland font-dejavu
@@ -27,15 +29,9 @@ mesa-vulkan-swrast vulkan-loader
 
 greetd greetd-openrc greetd-agreety pam-rundir
 thunar mousepad xarchiver
-
-# Flatpak uses isolated runtimes; gcompat provides a separate but partial
-# glibc ABI compatibility layer for selected native binaries.
 flatpak gcompat
-
-# Audio, PulseAudio compatibility, Sway portals, and wlroots screen capture.
 pipewire pipewire-alsa pipewire-pulse wireplumber
 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-# xdg-desktop-portal-wlr invokes grim for screenshots and slurp for selection.
 grim slurp
 "
 
