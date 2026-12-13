@@ -941,8 +941,8 @@ install_dualboot_system() {
     [ "$partition_table_after" = "$partition_table_before" ] || \
         fail "the partition table changed unexpectedly; inspect the disk before rebooting"
 
-    root_uuid=$(blkid -p -s UUID -o value "$install_root_partition" 2>/dev/null || true)
-    esp_uuid=$(blkid -p -s UUID -o value "$install_esp_partition" 2>/dev/null || true)
+    root_uuid=$(blkid -s UUID -o value "$install_root_partition" 2>/dev/null || true)
+    esp_uuid=$(blkid -s UUID -o value "$install_esp_partition" 2>/dev/null || true)
     case "$root_uuid:$esp_uuid" in
         *[!A-Za-z0-9:-]*|:*|*:) fail "could not read valid filesystem UUIDs for the installed system and EFI partition" ;;
     esac
