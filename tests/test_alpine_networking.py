@@ -51,7 +51,14 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("rc_add networkmanager default", overlay)
         self.assertIn("rc_add c-os-network-status default", overlay)
         self.assertIn("after networkmanager", overlay)
+        self.assertIn("id=ZenOS Ethernet", overlay)
+        self.assertIn("autoconnect=true", overlay)
+        self.assertIn("method=auto", overlay)
         self.assertIn("C_OS_NETWORK_IPV4=", overlay)
+        self.assertIn("nmcli -t -f STATE,CONNECTIVITY general", overlay)
+        self.assertIn("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status", overlay)
+        self.assertIn("links=$links", overlay)
+        self.assertIn("kernel_net=$kernel_net", overlay)
         self.assertNotIn('"$tmp/etc/network/interfaces"', overlay)
 
     def test_network_settings_are_available_from_launcher_and_lde(self):
@@ -67,9 +74,13 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("Exec=foot -e doas nmtui", overlay)
         self.assertIn("permit nopass c-os-live cmd /usr/bin/nmtui", overlay)
         self.assertIn("Use nmtui to connect to Ethernet or Wi-Fi", helper)
+        self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", helper)
+        self.assertIn("autoconnect=true", helper)
+        self.assertIn("method=auto", helper)
         self.assertIn("/usr/share/applications/zenos-network.desktop", overlay)
         include_files = helper.split("include_lbu_files \\", 1)[1].split("\n    include_lbu_tree", 1)[0]
         self.assertIn("/usr/share/applications/zenos-network.desktop", include_files)
+        self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", include_files)
         self.assertNotIn("rc-service networking", helper)
         self.assertNotIn("ifupdown-ng", helper)
         self.assertIn("def open_network_settings(self)", lde_actions)
@@ -80,6 +91,7 @@ class AlpineNetworkingTests(unittest.TestCase):
 
         self.assertIn("C_OS_NETWORK_NO_IPV4", smoke_test)
         self.assertIn("C_OS_NETWORK_IPV4=", smoke_test)
+        self.assertIn("NetworkManager status", smoke_test)
         self.assertIn("C_OS_GRAPHICS_MISSING=", smoke_test)
         self.assertIn("C_OS_GRAPHICS_READY", smoke_test)
         self.assertIn("C_OS_LDE_SESSION_READY", smoke_test)

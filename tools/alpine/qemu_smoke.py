@@ -209,8 +209,14 @@ def main() -> int:
     if b"Kernel panic" in serial:
         raise RuntimeError(f"Linux kernel panic detected; see {serial_log} and {qemu_log}")
     if b"C_OS_NETWORK_NO_IPV4" in serial:
+        network_status = next(
+            (line.decode("utf-8", "replace") for line in serial.splitlines()
+             if b"C_OS_NETWORK_NO_IPV4" in line),
+            "NetworkManager status was not captured",
+        )
         raise RuntimeError(
-            f"QEMU guest booted but did not receive a DHCP IPv4 address; see {serial_log}"
+            f"QEMU guest booted but did not receive a DHCP IPv4 address "
+            f"({network_status}); see {serial_log}"
         )
     if b"C_OS_NETWORK_IPV4=" not in serial:
         raise RuntimeError(

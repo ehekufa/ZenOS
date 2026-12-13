@@ -33,7 +33,8 @@ REQUIRED_SETTINGS = {
 }
 
 # Bring across the selected wireless module families and their chipset splits
-# from Alpine's full LTS config. Their firmware remains an App Center download.
+# from Alpine's full LTS config. Firmware is supplied separately by the image's
+# linux-firmware package rather than being built into the kernel config.
 WIRELESS_PREFIXES = (
     "CONFIG_IWLWIFI",
     "CONFIG_IWLMVM",

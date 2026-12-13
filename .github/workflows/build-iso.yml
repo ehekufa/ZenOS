@@ -63,7 +63,7 @@ jobs:
       - name: Run vendored LDE regression tests
         run: make lde-test PYTHON="$RUNNER_TEMP/lde-test-venv/bin/python"
 
-      - name: Build hardware-ready ZenOS image (provisional 1 GB ISO / 2 GB base caps)
+      - name: Build hardware-ready ZenOS image (750 MB ISO / provisional 2 GB base cap)
         id: build_alpine
         timeout-minutes: 20
         shell: bash
@@ -71,7 +71,7 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/alpine-build.log"
           started=$SECONDS
-          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=1000000000 C_OS_BASE_MAX_BYTES=2000000000 2>&1 | tee "$log"; then
+          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=750000000 C_OS_BASE_MAX_BYTES=2000000000 2>&1 | tee "$log"; then
             elapsed=$((SECONDS - started))
             echo "::notice title=Alpine ISO build duration::${elapsed}s for make alpine-iso"
             :
@@ -126,13 +126,14 @@ jobs:
             exit 1
           fi
           printf 'ZenOS base package-tree estimate: %s bytes (limit %s bytes).\n' "$base_bytes" "$base_limit"
+          echo "::notice title=ZenOS base package-tree estimate::$base_bytes bytes; limit $base_limit bytes"
           if (( base_bytes > base_limit )); then
             echo "::error title=ZenOS base estimate exceeds size limit::$base_bytes > $base_limit bytes"
             exit 1
           fi
           iso=build/alpine-zenos-3.25/out/zenos-alpine.iso
           bytes=$(stat --printf='%s' "$iso")
-          limit=1000000000
+          limit=750000000
           printf 'ZenOS ISO: %s bytes (limit %s bytes).\n' "$bytes" "$limit"
           echo "::notice title=ZenOS ISO size::$bytes bytes; limit $limit bytes"
           if (( bytes > limit )); then

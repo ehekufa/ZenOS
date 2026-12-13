@@ -10,7 +10,7 @@ PyWayland поставляется Alpine-пакетом `py3-wayland`. Во в�
 
 Поддержка 32-разрядных выпусков ZenOS прекращается **9 марта 2027 года**; текущий Alpine Linux live ISO собирается только для x86_64.
 
-Live LDE запускается без Интернета. Для установки на диск и установки дополнительных приложений нужен Интернет. NetworkManager управляет Ethernet и Wi-Fi в live-сеансе и установленной системе; Wi-Fi можно выбрать через сетевую кнопку LDE, которая открывает `nmtui`. Установленная система включает Linux LTS, полный firmware Alpine, основные Mesa Vulkan-драйверы, greetd, Sway, LDE, NetworkManager, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. Браузер и пользовательские Flatpak-приложения не предустанавливаются. Рекомендуется диск от **12 ГБ**. Сборщик измеряет ISO и APK-дерево базовой системы с 64-МБ запасом. До первой успешной сборки действуют временные CI-потолки: **1 000 000 000 байт для ISO** и **2 000 000 000 байт для оценки ОС**; после сборки их следует пересмотреть по фактическим результатам. Замер package-root не является измерением полностью установленного root-раздела в VM.
+Live LDE запускается без Интернета. Для установки на диск и установки дополнительных приложений нужен Интернет. NetworkManager управляет Ethernet и Wi-Fi в live-сеансе и установленной системе; проводной Ethernet автоматически подключается по DHCP, а Wi-Fi можно выбрать через сетевую кнопку LDE, которая открывает `nmtui`. Установленная система включает Linux LTS, полный firmware Alpine, основные Mesa Vulkan-драйверы, greetd, Sway, LDE, NetworkManager, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. Браузер и пользовательские Flatpak-приложения не предустанавливаются. Рекомендуется диск от **12 ГБ**. Первая аппаратно-готовая ISO-сборка в GitHub Actions измерена в **595 591 168 байт**; CI-предел ISO установлен на **750 000 000 байт** (около 26% запаса для обновлений пакетов). Предел оценки базовой ОС **2 000 000 000 байт** пока предварительный. Сборщик считает распакованное APK-дерево и добавляет 64-МБ запас; это не измерение полностью установленного root-раздела в VM.
 
 ## Сборка
 
@@ -22,7 +22,7 @@ make alpine-iso
 Сборку можно выполнять на Alpine Linux с root-доступом или через Docker. Параметры задаются через make:
 
 ```sh
-make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=1000000000 C_OS_BASE_MAX_BYTES=2000000000
+make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=750000000 C_OS_BASE_MAX_BYTES=2000000000
 ```
 
 Скрипт `tools/alpine/build-image.sh` загружает общий manifest и разрешает через `apk --simulate` пакеты live ISO, установленной LDE-системы, дисковых инструментов и optional App Center. Для сборки overlay на build-хост дополнительно ставятся PyWayland, Pillow, DejaVu, `wayland-dev` и `wayland-protocols`. Затем обновляется shallow checkout `aports`, и ISO собирается с готовым `linux-lts` APK и полным набором Alpine firmware — ядро из исходников не компилируется. GitHub Actions сохраняет `aports`, APK cache и промежуточные секции `mkimage`.

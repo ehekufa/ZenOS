@@ -23,7 +23,7 @@ const copy = {
     "profile.subtitle": "Linux LTS · full firmware · LDE",
     "profile.desktop": "LDE · Sway · foot",
     "profile.tools": "Launcher · App Center",
-    "profile.budget": "ВРЕМЕННЫЙ ПОТОЛОК ISO",
+    "profile.budget": "ЛИМИТ ISO",
     "facts.label": "Ключевые характеристики",
     "facts.arch": "архитектура",
     "facts.session": "сеанс LDE / Sway",
@@ -61,7 +61,7 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.",
     "checks.eyebrow": "ПРОВЕРКА В CI",
     "checks.title": "Измеряем образ. Не обещаем на словах.",
-    "checks.copy": "CI собирает ISO с ядром LTS и полным firmware. Временный потолок 1 000 000 000 байт будет пересмотрен по результату сборки; QEMU проверяет DHCP, запуск LDE и установку. Реальное оборудование требует отдельной проверки.",
+    "checks.copy": "Первая ISO-сборка с ядром LTS и полным firmware измерена в 595 591 168 байт; CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
     "checks.action": "Смотреть CI и артефакты",
     "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
   },
@@ -89,7 +89,7 @@ const copy = {
     "profile.subtitle": "Linux LTS · full firmware · LDE",
     "profile.desktop": "LDE · Sway · foot",
     "profile.tools": "Launcher · App Center",
-    "profile.budget": "PROVISIONAL ISO CAP",
+    "profile.budget": "ISO SIZE CAP",
     "facts.label": "Key specifications",
     "facts.arch": "architecture",
     "facts.session": "LDE / Sway session",
@@ -128,7 +128,7 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.",
     "checks.eyebrow": "CI CHECKS",
     "checks.title": "Measure the image. Don't just promise.",
-    "checks.copy": "CI builds the ISO with the LTS kernel and full firmware. The provisional 1,000,000,000-byte ceiling will be revised from the actual build size; QEMU checks DHCP, LDE startup, and installation. Real hardware still needs separate testing.",
+    "checks.copy": "The first ISO with the LTS kernel and full firmware measured 595,591,168 bytes; the CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
     "checks.action": "View CI and artifacts",
     "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
   }

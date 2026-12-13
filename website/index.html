@@ -31,7 +31,7 @@
       </nav>
       <div class="header-actions">
         <button class="language-toggle" id="languageToggle" type="button" aria-label="Switch to English" data-i18n-aria="language.label">EN</button>
-        <a class="header-link" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer" data-i18n="nav.builds">Сборки</a>
+        <a class="header-link" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer" data-i18n="nav.builds">Сборки</a>
         <button class="menu-toggle" id="menuToggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Открыть меню" data-i18n-aria="menu.label"><span></span><span></span><span></span></button>
       </div>
     </div>
@@ -44,8 +44,8 @@
         <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, без лишнего.</span><br><em data-i18n="hero.titleB">Свой путь к рабочему столу.</em></h1>
         <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux — экспериментальная Alpine-система с LDE на Wayland/Sway, универсальным ядром LTS и полным набором firmware. ISO загружается сразу в рабочий стол; Wi-Fi можно настроить прямо из LDE.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
-          <a class="button button-quiet" href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
+          <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
+          <a class="button button-quiet" href="https://github.com/ehekufa/ZenOS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
         </div>
         <p class="hero-note" data-i18n="hero.note">ISO считается проверенным только после успешного CI: лимит размера и загрузка в QEMU.</p>
       </div>
@@ -62,7 +62,7 @@
           <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">LDE · Sway · foot</small></div>
           <div><span>03</span><b>ZenOS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
         </div>
-        <div class="profile-budget"><span data-i18n="profile.budget">ВРЕМЕННЫЙ ПОТОЛОК ISO</span><strong>1 000 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
+        <div class="profile-budget"><span data-i18n="profile.budget">ЛИМИТ ISO</span><strong>750 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
       </div>
     </section>
 
@@ -92,7 +92,7 @@
           <p class="eyebrow" data-i18n="apps.eyebrow">ПО ТВОЕМУ ВЫБОРУ</p>
           <h2 id="appsTitle" data-i18n="apps.title">Сначала минимум.<br><em>Остальное — через apk.</em></h2>
           <p data-i18n="apps.lede">Каталог оставляет лёгкие варианты рядом с полнофункциональными приложениями. Выбор пакета запускает его установку.</p>
-          <a class="text-link" href="https://github.com/ehekufa/C_OS/blob/main/docs/linux-app-runtime.md" target="_blank" rel="noreferrer"><span data-i18n="apps.details">Пакеты и ограничения</span><span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="https://github.com/ehekufa/ZenOS/blob/main/docs/linux-app-runtime.md" target="_blank" rel="noreferrer"><span data-i18n="apps.details">Пакеты и ограничения</span><span aria-hidden="true">↗</span></a>
         </div>
         <div class="app-list">
           <article class="app-row"><span class="app-index">01</span><div><h3 data-i18n="apps.web">Веб</h3><p><b>NetSurf</b><span data-i18n="apps.webNote"> лёгкий, но с ограничениями</span><br><b>Falkon · Firefox</b><span data-i18n="apps.webFull"> — дополнительные браузеры</span></p></div><span class="app-mark">↗</span></article>
@@ -116,8 +116,8 @@
 
     <section class="checks-section" id="checks" aria-labelledby="checksTitle">
       <div class="wrap checks-content">
-        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">CI собирает ISO с ядром LTS и полным набором firmware, проверяет временный потолок 1 000 000 000 байт, DHCP, запуск LDE и установку в QEMU. Реальное оборудование требует отдельной проверки.</p></div>
-        <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
+        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Первая ISO-сборка с ядром LTS и полным firmware измерена в 595 591 168 байт; CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.</p></div>
+        <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
       </div>
     </section>
   </main>
@@ -125,7 +125,7 @@
   <footer class="site-footer wrap">
     <a class="brand footer-brand" href="#top"><img src="assets/zenos-mark.svg" alt="" width="34" height="34"><span>ZenOS</span><small>LINUX</small></a>
     <p data-i18n="footer.note">Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине.</p>
-    <a href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer">GITHUB ↗</a>
+    <a href="https://github.com/ehekufa/ZenOS" target="_blank" rel="noreferrer">GITHUB ↗</a>
   </footer>
 </body>
 </html>

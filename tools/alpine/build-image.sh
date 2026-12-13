@@ -4,7 +4,7 @@ set -eu
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 ALPINE_BRANCH=${ALPINE_BRANCH:-${ALPINE_VERSION}-stable}
-ISO_MAX_BYTES=${ISO_MAX_BYTES:-1000000000}
+ISO_MAX_BYTES=${ISO_MAX_BYTES:-750000000}
 C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-2000000000}
 BUILD_ROOT=${C_OS_ALPINE_BUILD_ROOT:-$ROOT_DIR/build/alpine-zenos-$ALPINE_VERSION}
 export ALPINE_VERSION
@@ -245,6 +245,12 @@ verify_apkovl() {
     if ! tar -tzf "$verify_archive" | \
         grep -Fxq './usr/share/applications/zenos-network.desktop'; then
         echo "error: $verify_label is missing the Ethernet/Wi-Fi settings launcher" >&2
+        return 1
+    fi
+    if ! tar -xOzf "$verify_archive" \
+        ./etc/NetworkManager/system-connections/zenos-wired.nmconnection | \
+        grep -Fq 'method=auto'; then
+        echo "error: $verify_label is missing its automatic Ethernet DHCP profile" >&2
         return 1
     fi
     for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do

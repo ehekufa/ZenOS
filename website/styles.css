@@ -116,7 +116,7 @@ h1 em, h2 em { color: var(--accent); font-style: normal; }
 .profile-budget strong { font-size: .95rem; }
 .profile-budget i { color: var(--muted); font-size: .7rem; font-style: normal; font-weight: 400; }
 .budget-track { position: absolute; right: 28px; bottom: 0; left: 28px; height: 2px; background: rgba(255,255,255,.08); }
-.budget-track span { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.budget-track span { display: block; width: 79.4%; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 
 .quick-facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 105px; border-block: 1px solid var(--line); }
 .quick-facts > div { min-height: 97px; display: grid; grid-template-columns: 33px 1fr; grid-template-rows: 1fr 1fr; align-items: end; padding: 20px 18px; border-right: 1px solid var(--line); }

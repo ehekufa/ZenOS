@@ -16,6 +16,7 @@ rc_add() {
 
 mkdir -p \
     "$tmp/etc/apk" \
+    "$tmp/etc/NetworkManager/system-connections" \
     "$tmp/etc/default" \
     "$tmp/etc/sway" \
     "$tmp/etc/xdg/xdg-desktop-portal" \
@@ -25,6 +26,7 @@ mkdir -p \
     "$tmp/usr/local/lib" \
     "$tmp/usr/local/sbin" \
     "$tmp/usr/share/applications"
+chmod 0700 "$tmp/etc/NetworkManager/system-connections"
 
 printf '%s\n' "$HOSTNAME" > "$tmp/etc/hostname"
 cat > "$tmp/etc/os-release" <<EOF
@@ -49,6 +51,23 @@ printf '%s\n' \
 # Intentional word splitting: this manifest is a fixed list of APK package IDs.
 # shellcheck disable=SC2086
 printf '%s\n' $C_OS_LIVE_PACKAGES > "$tmp/etc/apk/world"
+cat > "$tmp/etc/NetworkManager/system-connections/zenos-wired.nmconnection" <<'EOF'
+[connection]
+id=ZenOS Ethernet
+uuid=058a74ce-8780-47a8-b1e7-225d75e37ac6
+type=ethernet
+autoconnect=true
+autoconnect-priority=-100
+
+[ethernet]
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
+EOF
+chmod 0600 "$tmp/etc/NetworkManager/system-connections/zenos-wired.nmconnection"
 if [ -n "${PACKAGER_PUBKEY:-}" ] && [ -f "$PACKAGER_PUBKEY" ]; then
     mkdir -p "$tmp/etc/apk/keys"
     install -m 0644 "$PACKAGER_PUBKEY" \
@@ -244,7 +263,17 @@ start() {
     if [ -n "$addresses" ]; then
         status="C_OS_NETWORK_IPV4=$addresses"
     else
-        status="C_OS_NETWORK_NO_IPV4"
+        nm_service=$(rc-service networkmanager status 2>&1 | \
+            tr '\n' ';' | cut -c 1-120 || true)
+        nm_general=$(nmcli -t -f STATE,CONNECTIVITY general 2>&1 | \
+            tr '\n' ';' | cut -c 1-160 || true)
+        nm_devices=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>&1 | \
+            tr '\n' ';' | cut -c 1-320 || true)
+        links=$(ip -o link show 2>&1 | tr '\n' ';' | cut -c 1-320 || true)
+        kernel_net=$(dmesg 2>/dev/null | \
+            grep -E -i 'e1000|eth[0-9]|enp[0-9]|link is|firmware' | \
+            tail -n 5 | tr '\n' ';' | cut -c 1-400 || true)
+        status="C_OS_NETWORK_NO_IPV4 nm_service=$nm_service nm_general=$nm_general nm_devices=$nm_devices links=$links kernel_net=$kernel_net"
     fi
     if [ -c /dev/ttyS0 ]; then
         printf '%s\n' "$status" > /dev/ttyS0

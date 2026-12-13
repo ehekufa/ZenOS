@@ -690,6 +690,26 @@ EOF
 ::1       localhost $install_hostname
 EOF
 
+    mkdir -p /etc/NetworkManager/system-connections
+    chmod 0700 /etc/NetworkManager/system-connections
+    cat > /etc/NetworkManager/system-connections/zenos-wired.nmconnection <<'EOF'
+[connection]
+id=ZenOS Ethernet
+uuid=058a74ce-8780-47a8-b1e7-225d75e37ac6
+type=ethernet
+autoconnect=true
+autoconnect-priority=-100
+
+[ethernet]
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
+EOF
+    chmod 0600 /etc/NetworkManager/system-connections/zenos-wired.nmconnection
+
     # greetd owns tty1 in the installed system; leave the other recovery gettys.
     live_getty='tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1'
     grep -qF "$live_getty" /etc/inittab || \
@@ -757,6 +777,7 @@ EOF
         /etc/default/grub \
         /etc/hostname \
         /etc/hosts \
+        /etc/NetworkManager/system-connections/zenos-wired.nmconnection \
         /etc/issue \
         /etc/issue.net \
         /etc/os-release \

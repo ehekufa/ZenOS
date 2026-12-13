@@ -6,7 +6,7 @@ LDE берётся из upstream-репозитория [ehekufa/LDE](https://gi
 
 **Срок поддержки:** поддержка 32-разрядных выпусков ZenOS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO собирается только для x86_64.
 
-Рабочий приоритет — поддержка обычного железа: ISO теперь собирается с Linux LTS, полным набором Alpine firmware и NetworkManager для Ethernet/Wi-Fi. Временный CI-потолок первой сборки установлен на **1 000 000 000 байт для ISO** и **2 ГБ для оценки базовой ОС**. Это защитные значения, а не результат замера: окончательные пределы будут выставлены по успешной сборке и измеренному размеру. Оценка ОС считает распакованное APK-дерево и добавляет 64-МБ запас, но не заменяет замер установленного root-раздела в VM. Система остаётся экспериментальной; QEMU и CI не заменяют проверку реального оборудования.
+Рабочий приоритет — поддержка обычного железа: ISO теперь собирается с Linux LTS, полным набором Alpine firmware и NetworkManager для Ethernet/Wi-Fi. Первая сборка ISO в GitHub Actions измерена в **595 591 168 байт**; лимит установлен на **750 000 000 байт**, примерно на 26% выше, чтобы оставить место для роста пакетов. Предел оценки базовой ОС **2 ГБ** пока предварительный. Сборка считает распакованное APK-дерево и добавляет 64-МБ запас, но это не замер установленного root-раздела в VM. Система остаётся экспериментальной; QEMU и CI не заменяют проверку реального оборудования.
 
 ## Что входит в образ и устанавливается на диск
 
@@ -33,14 +33,14 @@ GitHub Actions в `.github/workflows/build-iso.yml` выполняет Linux-с�
 1. запускает helper-тесты и проверяет синтаксис shell/Python;
 2. проверяет разрешение пакетов live- и установленной систем из общего `tools/alpine/c-os-packages.sh`;
 3. генерирует wlroots layer-shell и stable xdg-shell bindings для PyWayland из core Wayland XML и закреплённых protocol inputs;
-4. собирает Alpine ISO с готовым ядром `linux-lts` и полным набором firmware, проверяя предел **1 000 000 000 байт**;
+4. собирает Alpine ISO с готовым ядром `linux-lts` и полным набором firmware, проверяя предел **750 000 000 байт**;
 5. загружает live ISO в QEMU, проверяет Linux init, DHCP IPv4 и маркер готовности LDE, сохраняет скриншот и serial log;
 6. запускает отдельную UEFI QEMU-установку на disposable GPT-диске: проверяет неизменность таблицы разделов, sentinel-файла Windows на ESP, существующего fallback-файла, GRUB-меню и отдельной UEFI-записи ZenOS;
 7. публикует ISO как Actions artifact только после успешных проверок.
 
 Live QEMU smoke подтверждает раннюю загрузку, DHCP и запуск LDE до её control-сокета, но не внешний Интернет или работу реальной видеокарты. Dual-boot QEMU smoke проверяет безопасный install flow на временном диске и тестовых EFI-файлах; он не запускает настоящую Windows. Оба smoke-теста не заменяют ручную проверку Windows/BitLocker, Secure Boot и реального оборудования перед использованием на личном диске.
 
-Сборки и артефакты: [GitHub Actions](https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml). Выбирайте ISO только из запуска, где все шаги Linux job завершились успешно.
+Сборки и артефакты: [GitHub Actions](https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml). Выбирайте ISO только из запуска, где все шаги Linux job завершились успешно.
 
 ## Сборка локально
 
@@ -52,10 +52,10 @@ make lde-test PYTHON=/path/to/python-with-pillow
 make alpine-iso
 ```
 
-`make lde-test` запускает регрессионные тесты vendored LDE и проверки её целостности; Python должен иметь установленный Pillow. Этот дополнительный пакет нужен только для тестов — сборка ISO устанавливает Alpine `py3-pillow` отдельно. Параметры по умолчанию: `ALPINE_VERSION=3.25`, `ALPINE_BRANCH=3.25-stable`, `ISO_MAX_BYTES=1000000000`, `C_OS_BASE_MAX_BYTES=2000000000`. GitHub Actions кэширует APK-пакеты и промежуточные секции Alpine `mkimage`.
+`make lde-test` запускает регрессионные тесты vendored LDE и проверки её целостности; Python должен иметь установленный Pillow. Этот дополнительный пакет нужен только для тестов — сборка ISO устанавливает Alpine `py3-pillow` отдельно. Параметры по умолчанию: `ALPINE_VERSION=3.25`, `ALPINE_BRANCH=3.25-stable`, `ISO_MAX_BYTES=750000000`, `C_OS_BASE_MAX_BYTES=2000000000`. GitHub Actions кэширует APK-пакеты и промежуточные секции Alpine `mkimage`.
 
 ```sh
-make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=1000000000 C_OS_BASE_MAX_BYTES=2000000000
+make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=750000000 C_OS_BASE_MAX_BYTES=2000000000
 ```
 
 При сборке через Docker ISO появляется в `build/alpine-zenos-3.25/out/zenos-alpine.iso`. Для локального QEMU smoke-теста нужны `qemu-system-x86_64` и доступный VNC display:
