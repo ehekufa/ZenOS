@@ -38,6 +38,8 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("mount -t efivarfs", TEST_INSTALLER)
         self.assertIn("--install-dualboot", TEST_INSTALLER)
         self.assertIn("C_OS_DUALBOOT_TEST_PASS", TEST_INSTALLER)
+        self.assertIn("C_OS_DUALBOOT_TEST_INSTALL_LOG_BEGIN", TEST_INSTALLER)
+        self.assertIn("tr '\\r' '\\n'", TEST_INSTALLER)
         self.assertIn("EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
         self.assertIn("EFI/BOOT/BOOTX64.EFI", TEST_INSTALLER)
         self.assertIn("chainloader /EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)

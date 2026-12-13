@@ -40,7 +40,14 @@ fail_test() {
     reason=$1
     serial "C_OS_DUALBOOT_TEST_FAIL=$reason"
     if [ -f /run/c-os-qemu-dualboot-install.log ]; then
-        tail -n 22 /run/c-os-qemu-dualboot-install.log > /dev/ttyS0 2>/dev/null || true
+        {
+            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_BEGIN
+            tr '\r' '\n' < /run/c-os-qemu-dualboot-install.log |
+                tr -cd '[:print:]\n' |
+                tail -n 12 |
+                cut -c 1-200
+            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_END
+        } > /dev/ttyS0 2>/dev/null || true
     fi
     exit 1
 }
