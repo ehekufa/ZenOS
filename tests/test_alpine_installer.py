@@ -101,6 +101,8 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("C_OS_LDE_SESSION_STARTED", lde_session)
         self.assertIn("C_OS_LDE_SESSION_READY", lde_session)
         self.assertIn("lde-control.sock", lde_session)
+        self.assertIn("LDE_LOG=$runtime_dir/c-os-lde-session.log", lde_session)
+        self.assertNotIn("LDE_LOG=/run/c-os-lde-session.log", lde_session)
         self.assertIn("C_OS_LDE_SESSION_READY", helper)
         self.assertIn('doas "$ROOT_HELPER" --setup-alpine', launcher)
         self.assertIn("run_advanced_setup()", helper)

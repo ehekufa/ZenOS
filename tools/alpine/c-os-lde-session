@@ -6,7 +6,6 @@ PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 export PATH
 
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
-LDE_LOG=/run/c-os-lde-session.log
 
 report_live_status() {
     doas "$ROOT_HELPER" --report-live-status "$@" >/dev/null 2>&1 || true
@@ -30,6 +29,9 @@ fi
 
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 socket_path=$runtime_dir/lde-control.sock
+# This script runs as the unprivileged live user, so keep diagnostics beside
+# the control socket instead of writing to root-owned /run.
+LDE_LOG=$runtime_dir/c-os-lde-session.log
 report_live_status C_OS_LDE_SESSION_STARTED
 : > "$LDE_LOG"
 lde-shell "$@" > "$LDE_LOG" 2>&1 &
