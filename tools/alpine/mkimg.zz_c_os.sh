@@ -35,6 +35,26 @@ profile_c_os() {
 	# conflicts with Alpine's ifupdown-ng provider.
 }
 
+# The base mkimage cache keys apkovl only by the generator script itself, but
+# this overlay also copies session helpers and the vendored LDE tree. Include
+# those inputs in the section key so restored work caches cannot ship stale code.
+section_apkovl() {
+	[ -n "$apkovl" -a -n "$hostname" ] || return 0
+	local _file _inputs_hash
+	_inputs_hash=$(
+		{
+			find "$C_OS_REPO_ROOT/tools/alpine" \
+				"$C_OS_REPO_ROOT/vendor/LDE/lde" \
+				"$C_OS_REPO_ROOT/vendor/LDE/bin" \
+				-type d -name __pycache__ -prune -o -type f -print
+			printf '%s\n' "$C_OS_REPO_ROOT/vendor/LDE/install.sh"
+		} | sort | while IFS= read -r _file; do
+			sha1sum "$_file"
+		done | checksum
+	)
+	build_section apkovl "$hostname" "$_inputs_hash"
+}
+
 # Avoid the full linux-firmware meta-package, which contains firmware for many
 # unrelated devices and defeats the 300 MB ISO budget. linux-firmware-none
 # satisfies linux-firmware-any; physical devices may also need a kernel flavor

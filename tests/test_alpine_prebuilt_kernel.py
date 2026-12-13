@@ -23,6 +23,16 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertNotIn("abuild -F", build_script)
         self.assertNotIn("ccache", build_script)
 
+    def test_apkovl_cache_key_tracks_the_files_copied_into_the_overlay(self):
+        profile = (ROOT / "tools/alpine/mkimg.zz_c_os.sh").read_text()
+
+        self.assertIn("section_apkovl() {", profile)
+        self.assertIn('"$C_OS_REPO_ROOT/tools/alpine"', profile)
+        self.assertIn('"$C_OS_REPO_ROOT/vendor/LDE/lde"', profile)
+        self.assertIn('"$C_OS_REPO_ROOT/vendor/LDE/bin"', profile)
+        self.assertIn('"$C_OS_REPO_ROOT/vendor/LDE/install.sh"', profile)
+        self.assertIn('build_section apkovl "$hostname" "$_inputs_hash"', profile)
+
     def test_workflow_caches_aports_apk_packages_and_mkimage_sections(self):
         workflow = (ROOT / ".github/workflows/build-iso.yml").read_text()
 
