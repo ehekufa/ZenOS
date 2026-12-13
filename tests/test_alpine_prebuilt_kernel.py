@@ -26,6 +26,8 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertIn("NetworkManager.conf", build_script)
         self.assertIn("does not tell NetworkManager to manage Ethernet devices", build_script)
         self.assertIn("automatic Ethernet DHCP profile", build_script)
+        self.assertIn("NetworkManager device-management service", build_script)
+        self.assertIn("nmcli device set", build_script)
         self.assertIn('networkmanager-wifi', build_script)
         self.assertIn('for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do', build_script)
         self.assertIn('verify_apkovl "$apkovl_archive" "ZenOS boot overlay"', build_script)

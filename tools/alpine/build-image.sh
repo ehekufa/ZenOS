@@ -277,6 +277,16 @@ verify_apkovl() {
         echo "error: $verify_label is missing its automatic Ethernet DHCP profile" >&2
         return 1
     fi
+    if ! tar -xOzf "$verify_archive" \
+        ./etc/init.d/c-os-networkmanager | grep -Fq 'nmcli device set'; then
+        echo "error: $verify_label is missing its NetworkManager device-management service" >&2
+        return 1
+    fi
+    if ! tar -tzf "$verify_archive" | \
+        grep -Fxq './etc/runlevels/default/c-os-networkmanager'; then
+        echo "error: $verify_label does not enable its NetworkManager device-management service" >&2
+        return 1
+    fi
     for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do
         if ! tar -xOzf "$verify_archive" ./etc/apk/world | \
             grep -Fxq "$verify_package"; then

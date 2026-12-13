@@ -254,6 +254,49 @@ Terminal=false
 Categories=System;Settings;
 EOF
 
+# Some hardware discovery paths initially report Ethernet/Wi-Fi as unmanaged.
+# Hand every physical network device to NetworkManager before the desktop starts.
+cat > "$tmp/etc/init.d/c-os-networkmanager" <<'EOF'
+#!/sbin/openrc-run
+description="Ensure NetworkManager manages ZenOS Ethernet and Wi-Fi devices"
+
+depend() {
+    after networkmanager
+}
+
+start() {
+    local devices device attempts
+    attempts=0
+    devices=
+    while [ "$attempts" -lt 10 ]; do
+        devices=$(nmcli -t -f DEVICE,TYPE device status 2>/dev/null | \
+            awk -F: '$2 == "ethernet" || $2 == "wifi" {print $1}' || true)
+        [ -n "$devices" ] && break
+        attempts=$((attempts + 1))
+        sleep 1
+    done
+    [ -n "$devices" ] || return 0
+
+    ebegin "Enabling NetworkManager control of Ethernet and Wi-Fi devices"
+    nmcli networking on >/dev/null 2>&1 || {
+        eend 1
+        return 1
+    }
+    while IFS= read -r device; do
+        [ -n "$device" ] || continue
+        if ! nmcli device set "$device" managed yes >/dev/null 2>&1; then
+            eerror "Could not mark $device as managed by NetworkManager"
+            eend 1
+            return 1
+        fi
+    done <<DEVICE_LIST
+$devices
+DEVICE_LIST
+    eend 0
+}
+EOF
+chmod 0755 "$tmp/etc/init.d/c-os-networkmanager"
+
 # Emit a machine-readable DHCP result on serial when a serial console is
 # present. The QEMU smoke test uses this to verify NetworkManager connectivity.
 cat > "$tmp/etc/init.d/c-os-network-status" <<'EOF'
@@ -261,7 +304,7 @@ cat > "$tmp/etc/init.d/c-os-network-status" <<'EOF'
 description="Report ZenOS guest IPv4 status"
 
 depend() {
-    after networkmanager
+    after networkmanager c-os-networkmanager
 }
 
 start() {
@@ -332,6 +375,7 @@ for service in hwclock modules sysctl hostname bootmisc syslog; do
 done
 rc_add dbus default
 rc_add networkmanager default
+rc_add c-os-networkmanager default
 rc_add c-os-network-status default
 for service in mount-ro killprocs savecache; do
     rc_add "$service" shutdown

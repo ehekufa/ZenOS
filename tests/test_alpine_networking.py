@@ -1,4 +1,5 @@
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -49,8 +50,10 @@ class AlpineNetworkingTests(unittest.TestCase):
 
         self.assertIn("rc_add dbus default", overlay)
         self.assertIn("rc_add networkmanager default", overlay)
+        self.assertIn("rc_add c-os-networkmanager default", overlay)
         self.assertIn("rc_add c-os-network-status default", overlay)
-        self.assertIn("after networkmanager", overlay)
+        self.assertIn("after networkmanager c-os-networkmanager", overlay)
+        self.assertIn('nmcli device set "$device" managed yes', overlay)
         self.assertIn("plugins=keyfile,ifupdown", overlay)
         self.assertIn("managed=true", overlay)
         self.assertIn("match-device=type:ethernet", overlay)
@@ -64,6 +67,19 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("links=$links", overlay)
         self.assertIn("kernel_net=$kernel_net", overlay)
         self.assertNotIn('"$tmp/etc/network/interfaces"', overlay)
+
+    def test_networkmanager_device_service_has_valid_shell_syntax(self):
+        overlay = (ROOT / "tools/alpine/genapkovl-cos.sh").read_text()
+        marker = "cat > \"$tmp/etc/init.d/c-os-networkmanager\" <<'EOF'\n"
+        service = overlay.split(marker, 1)[1].split("\nEOF\n", 1)[0]
+
+        subprocess.run(
+            ["/bin/sh", "-n"],
+            input=service,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
 
     def test_network_settings_are_available_from_launcher_and_lde(self):
         launcher = (ROOT / "tools/alpine/c-os-launcher").read_text()
@@ -84,6 +100,7 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("match-device=type:ethernet", helper)
         self.assertIn("match-device=type:wifi", helper)
         self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", helper)
+        self.assertIn("c-os-networkmanager", helper)
         self.assertIn("autoconnect=true", helper)
         self.assertIn("method=auto", helper)
         self.assertIn("/usr/share/applications/zenos-network.desktop", overlay)
@@ -91,6 +108,8 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("/usr/share/applications/zenos-network.desktop", include_files)
         self.assertIn("/etc/NetworkManager/NetworkManager.conf", include_files)
         self.assertIn("/etc/NetworkManager/system-connections/zenos-wired.nmconnection", include_files)
+        self.assertIn("/etc/init.d/c-os-networkmanager", include_files)
+        self.assertIn("/etc/runlevels/default/c-os-networkmanager", include_files)
         self.assertNotIn("rc-service networking", helper)
         self.assertNotIn("ifupdown-ng", helper)
         self.assertIn("def open_network_settings(self)", lde_actions)

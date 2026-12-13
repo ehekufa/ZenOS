@@ -751,7 +751,7 @@ EOF
         /etc/runlevels/default/c-os-network-status \
         /etc/init.d/c-os-network-status \
         /etc/sway/c-os-installer.conf
-    for service in dbus networkmanager seatd greetd; do
+    for service in dbus networkmanager c-os-networkmanager seatd greetd; do
         # Services absent from the live package set are created by target APK
         # packages; preserve their runlevel links in the Alpine overlay.
         ln -snf "/etc/init.d/$service" "/etc/runlevels/default/$service"
@@ -801,9 +801,11 @@ EOF
         /etc/inittab \
         /etc/greetd/config.toml \
         /etc/init.d/c-os-home \
+        /etc/init.d/c-os-networkmanager \
         "$home_setup_link" \
         /etc/runlevels/default/dbus \
         /etc/runlevels/default/networkmanager \
+        /etc/runlevels/default/c-os-networkmanager \
         /etc/runlevels/default/seatd \
         /etc/runlevels/default/greetd \
         /usr/share/applications/zenos-network.desktop \
