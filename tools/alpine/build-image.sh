@@ -193,20 +193,44 @@ done
     echo "error: mkimage did not create the C_OS boot overlay cache section" >&2
     exit 1
 }
-tar -xOzf "$apkovl_archive" ./usr/local/bin/c-os-lde-session | \
-    grep -Fq 'LOG_B64=' || {
-        echo "error: C_OS boot overlay does not contain the current LDE session helper" >&2
-        exit 1
-    }
-tar -xOzf "$apkovl_archive" ./etc/apk/world | grep -Fxq sway || {
-    echo "error: C_OS boot overlay world list does not install Sway" >&2
-    exit 1
+verify_apkovl() {
+    verify_archive=$1
+    verify_label=$2
+    if ! tar -xOzf "$verify_archive" ./usr/local/bin/c-os-lde-session | \
+        grep -Fq 'LOG_B64='; then
+        echo "error: $verify_label does not contain the current LDE session helper" >&2
+        return 1
+    fi
+    for verify_package in dbus foot seatd sway zenity; do
+        if ! tar -xOzf "$verify_archive" ./etc/apk/world | \
+            grep -Fxq "$verify_package"; then
+            echo "error: $verify_label world list does not install $verify_package" >&2
+            return 1
+        fi
+    done
 }
+verify_apkovl "$apkovl_archive" "C_OS boot overlay"
 
 [ -s "$ISO" ] || {
     echo "error: mkimage did not create $ISO" >&2
     exit 1
 }
+
+# Checking only the mkimage section cache is insufficient: stale output files
+# or a profile merge bug could still leave an older overlay inside the ISO.
+iso_check_dir=$(mktemp -d "$WORK_DIR/c-os-iso-overlay.XXXXXX")
+iso_apkovl=$iso_check_dir/c-os.apkovl.tar.gz
+if ! xorriso -osirrox on -indev "$ISO" -extract /c-os.apkovl.tar.gz "$iso_apkovl"; then
+    rm -rf "$iso_check_dir"
+    echo "error: could not extract the C_OS boot overlay from the generated ISO" >&2
+    exit 1
+fi
+if ! verify_apkovl "$iso_apkovl" "generated ISO overlay"; then
+    rm -rf "$iso_check_dir"
+    exit 1
+fi
+rm -rf "$iso_check_dir"
+
 size=$(wc -c < "$ISO" | tr -d ' ')
 if [ "$size" -gt "$ISO_MAX_BYTES" ]; then
     printf 'error: Alpine ISO is %s bytes; limit is %s bytes (%s MB).\n' \

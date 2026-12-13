@@ -14,9 +14,15 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertIn("Using Alpine's prebuilt linux-virt kernel", build_script)
         self.assertIn('for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do', build_script)
         self.assertIn('rm -rf "$cached_apkovl"', build_script)
-        self.assertIn('tar -xOzf "$apkovl_archive" ./usr/local/bin/c-os-lde-session', build_script)
+        self.assertIn("verify_apkovl() {", build_script)
         self.assertIn("grep -Fq 'LOG_B64='", build_script)
-        self.assertIn('tar -xOzf "$apkovl_archive" ./etc/apk/world', build_script)
+        self.assertIn('for verify_package in dbus foot seatd sway zenity; do', build_script)
+        self.assertIn('verify_apkovl "$apkovl_archive" "C_OS boot overlay"', build_script)
+        self.assertIn(
+            'xorriso -osirrox on -indev "$ISO" -extract /c-os.apkovl.tar.gz "$iso_apkovl"',
+            build_script,
+        )
+        self.assertIn('verify_apkovl "$iso_apkovl" "generated ISO overlay"', build_script)
         self.assertIn('--env "C_OS_BUILD_UID=$(id -u)"', build_script)
         self.assertIn(
             'chown -R "${C_OS_BUILD_UID:-0}:${C_OS_BUILD_GID:-0}" "$BUILD_ROOT"',
