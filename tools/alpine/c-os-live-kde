@@ -19,8 +19,15 @@ show_error() {
 
 wait_for_progress_window() {
     attempts=0
-    while [ "$attempts" -lt 30 ]; do
-        tree=$(swaymsg -t get_tree 2>/dev/null || true)
+    last_tree_names=
+    last_swaymsg_error=
+    while [ "$attempts" -lt 60 ]; do
+        tree=$(swaymsg -t get_tree 2>"$UI_TMP/swaymsg.err" || true)
+        last_tree_names=$(printf '%s\n' "$tree" | \
+            grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | \
+            tail -n 8 | tr '\n' ',' | cut -c 1-400)
+        last_swaymsg_error=$(tail -n 1 "$UI_TMP/swaymsg.err" 2>/dev/null | \
+            tr '\r\n' ' ' | tr -cd '[:print:]' | cut -c 1-160)
         case "$tree" in
             *"$PROGRESS_TITLE"*)
                 report_serial_status C_OS_KDE_DOWNLOAD_SESSION_READY
@@ -49,11 +56,17 @@ run_with_progress() {
         printf '100\n'
     ) | zenity --progress --pulsate --no-cancel --auto-close \
         --no-markup --title="$PROGRESS_TITLE" --width=620 \
-        --text="Подключаемся к Alpine repositories, скачиваем KDE Plasma, SDDM и Discover. Это может занять время; не выключайте компьютер." &
+        --text="Подключаемся к Alpine repositories, скачиваем KDE Plasma, SDDM и Discover. Это может занять время; не выключайте компьютер." \
+        > "$UI_TMP/progress-ui.log" 2>&1 &
     progress_pid=$!
 
     if ! wait_for_progress_window; then
-        details=$(tail -n 8 "$log_file" 2>/dev/null | tr '\r\n' ' ' | cut -c 1-1200)
+        download_details=$(tail -n 8 "$log_file" 2>/dev/null | \
+            tr '\r' '\n' | tail -n 4 | tr '\n' ' ' | tr -cd '[:print:]' | cut -c 1-350)
+        ui_details=$(tail -n 8 "$UI_TMP/progress-ui.log" 2>/dev/null | \
+            tr '\r\n' ' ' | tr -cd '[:print:]' | cut -c 1-250)
+        zenity_path=$(command -v zenity 2>/dev/null || printf '%s' missing)
+        details="WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-unset} DISPLAY=${DISPLAY:-unset} zenity=$zenity_path windows=${last_tree_names:-none} swaymsg=${last_swaymsg_error:-none}; zenity_log=${ui_details:-empty}; download_log=${download_details:-empty}"
         report_serial_status C_OS_GRAPHICS_ERROR=KDE_download_progress_window_not_visible "$details"
         kill "$command_pid" 2>/dev/null || true
         kill "$progress_pid" 2>/dev/null || true
