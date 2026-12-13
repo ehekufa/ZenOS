@@ -1,3 +1,4 @@
+import base64
 import re
 import subprocess
 import unittest
@@ -26,6 +27,23 @@ def package_set(name):
 
 
 class AlpineGraphicalInstallerTests(unittest.TestCase):
+    def test_qemu_smoke_decodes_separate_guest_log_marker(self):
+        from tools.alpine.qemu_smoke import decode_guest_diagnostics
+
+        error = b"C_OS_GRAPHICS_ERROR=LDE_session_not_ready details=exit=143"
+        guest_log = b"RuntimeError: Wayland compositor connection failed"
+        serial = (
+            error
+            + b"\nC_OS_LDE_LOG_B64="
+            + base64.b64encode(guest_log)
+            + b"\n"
+        )
+
+        error_text, decoded_log = decode_guest_diagnostics(serial, error)
+
+        self.assertEqual(error_text, error.decode())
+        self.assertEqual(decoded_log, guest_log.decode())
+
     def test_live_image_uses_the_shared_lde_package_manifest(self):
         profile = PROFILE.read_text()
         self.assertIn('. "$C_OS_REPO_ROOT/tools/alpine/c-os-packages.sh"', profile)
@@ -105,6 +123,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn("LDE_LOG=/run/c-os-lde-session.log", lde_session)
         self.assertIn("LOG_B64=", lde_session)
         self.assertIn("C_OS_LDE_SESSION_READY", helper)
+        self.assertIn("C_OS_LDE_LOG_B64=", helper)
         self.assertIn('doas "$ROOT_HELPER" --setup-alpine', launcher)
         self.assertIn("run_advanced_setup()", helper)
         self.assertIn("exec /usr/sbin/setup-alpine", helper)
@@ -119,7 +138,9 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("Wayland control socket", smoke)
         self.assertIn("C_OS_GRAPHICS_MISSING=", smoke)
         self.assertIn("C_OS_GRAPHICS_ERROR=", smoke)
+        self.assertIn("C_OS_LDE_LOG_B64=", smoke)
         self.assertIn("base64.b64decode", smoke)
+        self.assertIn("validate=True", smoke)
         self.assertIn("guest log:", smoke)
         self.assertNotIn("C_OS_KDE", smoke)
         self.assertNotIn("KDE download", smoke)

@@ -47,6 +47,44 @@ def connect_monitor(
     raise RuntimeError(f"QEMU monitor did not become ready; see {qemu_log}")
 
 
+def decode_guest_diagnostics(serial: bytes, error: bytes) -> tuple[str, str]:
+    """Return the serial error line and decoded LDE log for a failed boot."""
+    error_text = error.decode("utf-8", "replace")
+    encoded_log = None
+    log_line = next(
+        (line for line in serial.splitlines() if b"C_OS_LDE_LOG_B64=" in line),
+        None,
+    )
+    if log_line is not None:
+        encoded_parts = log_line.split(b"C_OS_LDE_LOG_B64=", 1)[1].split()
+        encoded_log = encoded_parts[0] if encoded_parts else b""
+    elif b" LOG_B64=" in error:
+        encoded_parts = error.split(b" LOG_B64=", 1)[1].split()
+        encoded_log = encoded_parts[0] if encoded_parts else b""
+        error_text = error_text.split(" LOG_B64=", 1)[0]
+
+    if encoded_log is None:
+        guest_log = "guest log payload was not captured on serial"
+    elif not encoded_log:
+        guest_log = "guest log payload is empty"
+    else:
+        try:
+            guest_log = base64.b64decode(encoded_log, validate=True).decode(
+                "utf-8", "replace"
+            )
+        except (ValueError, UnicodeError):
+            guest_log = (
+                "could not decode the guest log attached by the live session "
+                f"(base64 bytes: {len(encoded_log)})"
+            )
+    guest_log = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", guest_log)
+    guest_log = " | ".join(
+        "".join(character for character in line if character.isprintable()).strip()
+        for line in guest_log.splitlines()
+    )
+    return error_text, guest_log
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", required=True, type=pathlib.Path)
@@ -198,21 +236,7 @@ def main() -> int:
         error = next(
             line for line in serial.splitlines() if b"C_OS_GRAPHICS_ERROR=" in line
         )
-        guest_log = ""
-        error_text = error.decode("utf-8", "replace")
-        if b" LOG_B64=" in error:
-            encoded_parts = error.split(b" LOG_B64=", 1)[1].split()
-            error_text = error_text.split(" LOG_B64=", 1)[0]
-            if encoded_parts:
-                try:
-                    guest_log = base64.b64decode(encoded_parts[0]).decode("utf-8", "replace")
-                except (ValueError, UnicodeError):
-                    guest_log = "could not decode the guest log attached by the live session"
-                guest_log = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", guest_log)
-                guest_log = " | ".join(
-                    "".join(character for character in line if character.isprintable()).strip()
-                    for line in guest_log.splitlines()
-                )
+        error_text, guest_log = decode_guest_diagnostics(serial, error)
         details = f"; guest log: {guest_log}" if guest_log else ""
         raise RuntimeError(
             f"The live graphical bootstrap failed: "

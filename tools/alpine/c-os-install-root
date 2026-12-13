@@ -36,13 +36,25 @@ report_live_status() {
     [ "$#" -ge 1 ] || fail "missing live graphics status"
     status=$1
     shift
+    log_b64_present=0
+    log_b64=
     case "$status" in
         C_OS_LDE_SESSION_STARTED|C_OS_LDE_SESSION_READY)
             [ "$#" -eq 0 ] || fail "unexpected live status details"
             ;;
         C_OS_GRAPHICS_ERROR=LDE_runtime_exit|C_OS_GRAPHICS_ERROR=LDE_session_not_ready)
             [ "$#" -eq 1 ] || fail "expected one live status detail argument"
-            details=$(printf '%s' "$1" | tr -cd '[:print:]' | cut -c 1-1200)
+            details=$1
+            case "$details" in
+                *" LOG_B64="*)
+                    log_b64=${details#* LOG_B64=}
+                    details=${details% LOG_B64=*}
+                    log_b64=$(printf '%s' "$log_b64" | \
+                        tr -cd 'A-Za-z0-9+/=' | cut -c 1-1000)
+                    log_b64_present=1
+                    ;;
+            esac
+            details=$(printf '%s' "$details" | tr -cd '[:print:]' | cut -c 1-1200)
             [ -z "$details" ] || status="$status details=$details"
             ;;
         *)
@@ -51,6 +63,9 @@ report_live_status() {
     esac
     [ -c /dev/ttyS0 ] || return 0
     printf '%s\n' "$status" > /dev/ttyS0
+    if [ "$log_b64_present" -eq 1 ]; then
+        printf 'C_OS_LDE_LOG_B64=%s\n' "$log_b64" > /dev/ttyS0
+    fi
 }
 
 has_global_ipv4() {
