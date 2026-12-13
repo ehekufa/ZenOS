@@ -129,18 +129,32 @@ python3 -m pywayland.scanner \
 # bindings, exactly as the live image will load them.
 rm -rf "$protocol_stage_dir/wayland"
 PYTHONDONTWRITEBYTECODE=1 \
-    PYWAYLAND_PROTOCOL_STAGE=$protocol_stage_dir PYTHONPATH="$protocol_stage" \
+    PYWAYLAND_PROTOCOL_STAGE=$protocol_stage_dir \
+    PYTHONPATH="$tmp/usr/lib/lde:$protocol_stage" \
     python3 - <<'PY'
 import os
 import pywayland.protocol
 
 pywayland.protocol.__path__.insert(0, os.environ["PYWAYLAND_PROTOCOL_STAGE"])
-from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1
+from pywayland.protocol.wlr_layer_shell_unstable_v1 import (
+    ZwlrLayerShellV1,
+    ZwlrLayerSurfaceV1,
+)
 from pywayland.protocol.xdg_shell import XdgPopup
+from lde.backends.wayland import (
+    _anchor_values,
+    _keyboard_interactivity_value,
+    _layer_value,
+)
 
 assert ZwlrLayerShellV1.name == "zwlr_layer_shell_v1"
+assert ZwlrLayerSurfaceV1.anchor.top.value == 1
+assert _layer_value("top") == ZwlrLayerShellV1.layer.top.value == 2
+assert _keyboard_interactivity_value(False) == 0
+assert _keyboard_interactivity_value(True) == 2
+assert _anchor_values()["all"] == 15
 assert XdgPopup.name == "xdg_popup"
-print("Generated and imported wlroots layer-shell protocol")
+print("Generated wlroots enums and LDE layer-shell bindings are ready")
 PY
 install -d "$tmp$python_site/pywayland/protocol"
 cp -R \

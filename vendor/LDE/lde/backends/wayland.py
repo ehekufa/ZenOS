@@ -106,18 +106,13 @@ class LayerSurface:
         self.configured = False
         self.alive = True
 
-        from pywayland.protocol.wlr_layer_shell_unstable_v1 import (
-            ZwlrLayerShellV1Layer,
-            ZwlrLayerShellV1KeyboardInteractivity,
-        )
-
         self.surface = backend.compositor.create_surface()
         self.surface.dispatcher["enter"] = lambda *_: None
         self.surface.dispatcher["leave"] = lambda *_: None
         self.surface.dispatcher["preferred_buffer_scale"] = lambda *_: None
         self.surface.dispatcher["preferred_buffer_transform"] = lambda *_: None
 
-        layer_value = getattr(ZwlrLayerShellV1Layer, layer).value
+        layer_value = _layer_value(layer)
         self.ls = backend.layer_shell.get_layer_surface(
             self.surface, None, layer_value, namespace
         )
@@ -126,11 +121,9 @@ class LayerSurface:
         self.ls.set_size(self.width, self.height)
         self.ls.set_anchor(anchor)
         self.ls.set_exclusive_zone(int(exclusive))
-        interactivity = (
-            ZwlrLayerShellV1KeyboardInteractivity.on_demand
-            if keyboard else ZwlrLayerShellV1KeyboardInteractivity.none
+        self.ls.set_keyboard_interactivity(
+            _keyboard_interactivity_value(keyboard)
         )
-        self.ls.set_keyboard_interactivity(interactivity.value)
         self.set_margins(origin)
         self.surface.commit()
 
@@ -586,13 +579,30 @@ class WaylandBackend:
             pass
 
 
-def _anchor_values():
-    from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1Anchor
+def _layer_value(layer: str) -> int:
+    from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1
 
-    top = ZwlrLayerShellV1Anchor.top.value
-    bottom = ZwlrLayerShellV1Anchor.bottom.value
-    left = ZwlrLayerShellV1Anchor.left.value
-    right = ZwlrLayerShellV1Anchor.right.value
+    return getattr(ZwlrLayerShellV1.layer, layer).value
+
+
+def _keyboard_interactivity_value(keyboard: bool) -> int:
+    from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerSurfaceV1
+
+    interactivity = (
+        ZwlrLayerSurfaceV1.keyboard_interactivity.on_demand
+        if keyboard
+        else ZwlrLayerSurfaceV1.keyboard_interactivity.none
+    )
+    return interactivity.value
+
+
+def _anchor_values():
+    from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerSurfaceV1
+
+    top = ZwlrLayerSurfaceV1.anchor.top.value
+    bottom = ZwlrLayerSurfaceV1.anchor.bottom.value
+    left = ZwlrLayerSurfaceV1.anchor.left.value
+    right = ZwlrLayerSurfaceV1.anchor.right.value
     return {
         "all": top | bottom | left | right,
         "top": top,
