@@ -52,6 +52,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         live_packages = package_set("C_OS_LIVE_PACKAGES")
         for package in (
             "alpine-conf",
+            "blkid",
             "dhcpcd",
             "ifupdown-ng",
             "iproute2-minimal",
@@ -169,6 +170,56 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn("KDE", installer)
         self.assertNotIn("setup-alpine", installer)
 
+    def test_dualboot_gui_requires_a_prepared_linux_partition_and_explicit_confirmation(self):
+        installer = GUI_INSTALLER.read_text()
+        self.assertIn('dualboot)', installer)
+        self.assertIn("select_dualboot_root", installer)
+        self.assertIn("select_dualboot_esp", installer)
+        self.assertIn('doas "$ROOT_HELPER" --preflight-dualboot', installer)
+        self.assertIn('doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"', installer)
+        self.assertIn("--ok-label=\"Отформатировать выбранный раздел\"", installer)
+        self.assertIn("Будет отформатирован только Linux-раздел $root_partition", installer)
+        self.assertIn("таблица разделов", installer)
+        self.assertIn("EFI System Partition $esp_partition", installer)
+        self.assertIn("EFI/Microsoft/Boot/bootmgfw.efi", installer)
+        self.assertIn("EFI/BOOT/BOOTX64.EFI", installer)
+        self.assertIn("Secure Boot", installer)
+        self.assertLess(
+            installer.index("--ok-label=\"Отформатировать выбранный раздел\""),
+            installer.index('doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"'),
+        )
+
+    def test_dualboot_helper_formats_only_the_root_partition_and_keeps_windows_boot_paths(self):
+        helper = ROOT_HELPER.read_text()
+        dualboot = helper.split("install_dualboot_system() {", 1)[1].split(
+            "\n}\n\nreboot_after_install()", 1
+        )[0]
+        self.assertIn("is_eligible_dualboot_root_partition", helper)
+        self.assertIn("0fc63daf-8483-4772-8e79-3d69d8477de4", helper)
+        self.assertIn("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", helper)
+        self.assertIn("[ \"$(partition_size_mib \"$partition\")\" -ge 12288 ]", helper)
+        self.assertIn('mkfs.ext4 -F -L C_OS_ROOT "$install_root_partition"', dualboot)
+        self.assertLess(dualboot.index("ensure_efi_variables_mounted"), dualboot.index("mkfs.ext4"))
+        self.assertLess(dualboot.index("efibootmgr -v"), dualboot.index("mkfs.ext4"))
+        self.assertIn('setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"', dualboot)
+        self.assertIn('sfdisk --dump "$install_disk"', dualboot)
+        self.assertIn('EFI/Microsoft/Boot/bootmgfw.efi', helper)
+        self.assertIn('EFI/C_OS/grubx64.efi', dualboot)
+        self.assertIn('ensure_efi_variables_mounted', dualboot)
+        self.assertIn('mount -t efivarfs', helper)
+        self.assertIn('insmod search_fs_uuid', dualboot)
+        self.assertIn('search --no-floppy --fs-uuid --set=root $esp_uuid', dualboot)
+        self.assertIn('chainloader /EFI/Microsoft/Boot/bootmgfw.efi', dualboot)
+        self.assertIn("--bootloader-id=C_OS --no-nvram", dualboot)
+        self.assertIn(r"-L C_OS -l '\EFI\C_OS\grubx64.efi'", dualboot)
+        self.assertIn('EFI/BOOT/BOOTX64.EFI', helper)
+        self.assertIn("DUALBOOT_FALLBACK_HASH", helper)
+        self.assertIn("verify_esp_integrity", dualboot)
+        self.assertIn("Windows Boot Manager", dualboot)
+        self.assertNotIn("ERASE_DISKS=", dualboot)
+        self.assertNotIn("--removable", dualboot)
+        self.assertNotIn('EFI/BOOT/BOOTX64.EFI"', dualboot)
+
     def test_build_and_install_preflight_share_all_package_sets(self):
         desktop_packages = package_set("C_OS_DESKTOP_PACKAGES")
         for package in (
@@ -190,10 +241,13 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         for package in ("plasma-desktop-meta", "sddm", "discover", "waybar", "wofi"):
             self.assertNotIn(package, desktop_packages)
 
+        dualboot_packages = package_set("C_OS_DUALBOOT_PACKAGES")
+        self.assertTrue({"blkid", "efibootmgr"}.issubset(dualboot_packages))
+
         build_script = BUILD.read_text()
         self.assertIn('. "$ROOT_DIR/tools/alpine/c-os-packages.sh"', build_script)
         self.assertIn("$C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES", build_script)
-        self.assertIn("$C_OS_DISK_PACKAGES $C_OS_OPTIONAL_PACKAGES", build_script)
+        self.assertIn("$C_OS_DISK_PACKAGES $C_OS_DUALBOOT_PACKAGES $C_OS_OPTIONAL_PACKAGES", build_script)
         self.assertIn('add \\\n    --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES', build_script)
 
         helper = ROOT_HELPER.read_text()
@@ -233,6 +287,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "C_OS_LIVE_PACKAGES",
             "C_OS_DESKTOP_PACKAGES",
             "C_OS_DISK_PACKAGES",
+            "C_OS_DUALBOOT_PACKAGES",
             "C_OS_OPTIONAL_PACKAGES",
         ):
             self.assertTrue(package_set(variable))

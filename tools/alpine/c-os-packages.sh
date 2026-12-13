@@ -5,7 +5,7 @@
 C_OS_LIVE_PACKAGES="
 alpine-base alpine-conf ca-certificates
 
-dhcpcd ifupdown-ng iproute2-minimal
+dhcpcd ifupdown-ng iproute2-minimal blkid
 
 dbus dbus-openrc doas dialog zenity
 foot xwayland
@@ -30,6 +30,11 @@ firefox thunar mousepad xarchiver
 "
 
 C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools"
+
+# Tools used only by the UEFI dual-boot path. blkid is also in the live image
+# so the GUI can identify GPT Linux and EFI System partitions without changing
+# any disk; efibootmgr is installed only when the user confirms this mode.
+C_OS_DUALBOOT_PACKAGES="blkid efibootmgr"
 
 C_OS_OPTIONAL_PACKAGES="
 falkon netsurf thunderbird aerc obs-studio

@@ -23,6 +23,7 @@ alpine-test:
 	$(PYTHON) -m py_compile \
 		tools/alpine/prepare-kernel-config.py \
 		tools/alpine/emit-build-log-annotations.py \
+		tools/alpine/qemu_dualboot_smoke.py \
 		tools/alpine/qemu_smoke.py
 	sh -n \
 		tools/alpine/build-image.sh \

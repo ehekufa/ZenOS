@@ -65,7 +65,7 @@ apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" --cache
 # shellcheck disable=SC2086
 apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" add \
     --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES \
-    $C_OS_DISK_PACKAGES $C_OS_OPTIONAL_PACKAGES
+    $C_OS_DISK_PACKAGES $C_OS_DUALBOOT_PACKAGES $C_OS_OPTIONAL_PACKAGES
 
 # Keep modloop xz compression parallel on CI runners.
 MKSQUASHFS_PROCESSORS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || \

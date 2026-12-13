@@ -15,6 +15,13 @@ PACKAGE_LIST=/usr/local/lib/c-os-packages.sh
 
 BACKUP_DIR=
 LIVE_STATE_SAVED=0
+DUALBOOT_ROOT_MOUNT=
+DUALBOOT_ESP_MOUNT=
+DUALBOOT_DEV_BIND=
+DUALBOOT_PROC_BIND=
+DUALBOOT_SYS_BIND=
+DUALBOOT_EFIVARS_MOUNTED=0
+EFI_VARS_PATH=/sys/firmware/efi/efivars
 newline='
 '
 
@@ -72,8 +79,203 @@ has_global_ipv4() {
     ip -o -4 addr show scope global 2>/dev/null | grep -q .
 }
 
+is_mounted_device() {
+    device=$1
+    device_real=$(readlink -f "$device" 2>/dev/null || printf '%s' "$device")
+    awk -v dev="$device" -v real="$device_real" \
+        '$1 == dev || $1 == real { mounted = 1 }
+         END { exit mounted ? 0 : 1 }' /proc/mounts
+}
+
+is_active_swap_device() {
+    device=$1
+    device_real=$(readlink -f "$device" 2>/dev/null || printf '%s' "$device")
+    awk -v dev="$device" -v real="$device_real" \
+        'NR > 1 && ($1 == dev || $1 == real) { active = 1 }
+         END { exit active ? 0 : 1 }' /proc/swaps
+}
+
+valid_block_device_path() {
+    device=$1
+    case "$device" in
+        /dev/*) ;;
+        *) return 1 ;;
+    esac
+    device_name=${device#/dev/}
+    case "$device_name" in
+        ''|*/*|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    [ -b "$device" ] && [ -e "/sys/class/block/$device_name" ]
+}
+
+partition_parent_disk() {
+    partition=$1
+    valid_block_device_path "$partition" || return 1
+    partition_name=${partition#/dev/}
+    [ -r "/sys/class/block/$partition_name/partition" ] || return 1
+    partition_sys=$(readlink -f "/sys/class/block/$partition_name" 2>/dev/null) || return 1
+    disk_name=${partition_sys%/*}
+    disk_name=${disk_name##*/}
+    [ -n "$disk_name" ] && [ "$disk_name" != "$partition_name" ] || return 1
+    [ -b "/dev/$disk_name" ] && [ -d "/sys/block/$disk_name/device" ] || return 1
+    printf '/dev/%s\n' "$disk_name"
+}
+
+read_partition_metadata() {
+    partition=$1
+    metadata=$(blkid -p -o export "$partition" 2>/dev/null || true)
+    PARTITION_SCHEME=$(printf '%s\n' "$metadata" | awk -F= '$1 == "PART_ENTRY_SCHEME" { print tolower($2); exit }')
+    PARTITION_TYPE=$(printf '%s\n' "$metadata" | awk -F= '$1 == "PART_ENTRY_TYPE" { print tolower($2); exit }')
+    PARTITION_FS=$(printf '%s\n' "$metadata" | awk -F= '$1 == "TYPE" { print tolower($2); exit }')
+}
+
+partition_size_mib() {
+    partition=$1
+    partition_name=${partition#/dev/}
+    sectors=$(cat "/sys/class/block/$partition_name/size" 2>/dev/null || printf '0')
+    case "$sectors" in
+        ''|*[!0-9]*) printf '0\n' ;;
+        *) printf '%s\n' "$((sectors / 2048))" ;;
+    esac
+}
+
+partition_model() {
+    disk=$1
+    disk_name=${disk#/dev/}
+    model=$(cat "/sys/block/$disk_name/device/model" 2>/dev/null | \
+        tr '\n|' '  ' | tr -cd '[:print:]' | cut -c 1-64 || true)
+    [ -n "$model" ] || model="Виртуальный диск"
+    printf '%s\n' "$model"
+}
+
+is_eligible_dualboot_root_partition() {
+    partition=$1
+    [ -d /sys/firmware/efi ] || return 1
+    valid_block_device_path "$partition" || return 1
+    partition_parent_disk "$partition" >/dev/null || return 1
+    is_mounted_device "$partition" && return 1
+    is_active_swap_device "$partition" && return 1
+    read_partition_metadata "$partition"
+    [ "$PARTITION_SCHEME" = gpt ] || return 1
+    [ "$PARTITION_TYPE" = 0fc63daf-8483-4772-8e79-3d69d8477de4 ] || return 1
+    case "$PARTITION_FS" in
+        ''|ext2|ext3|ext4|btrfs|xfs) ;;
+        *) return 1 ;;
+    esac
+    [ "$(partition_size_mib "$partition")" -ge 12288 ]
+}
+
+is_eligible_dualboot_esp() {
+    partition=$1
+    [ -d /sys/firmware/efi ] || return 1
+    valid_block_device_path "$partition" || return 1
+    partition_parent_disk "$partition" >/dev/null || return 1
+    is_mounted_device "$partition" && return 1
+    read_partition_metadata "$partition"
+    [ "$PARTITION_SCHEME" = gpt ] || return 1
+    [ "$PARTITION_TYPE" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || return 1
+    case "$PARTITION_FS" in
+        vfat|fat|msdos) ;;
+        *) return 1 ;;
+    esac
+}
+
+esp_has_windows_bootloader() {
+    esp_device=$1
+    probe_dir=$(mktemp -d /run/c-os-esp-probe.XXXXXX) || return 1
+    modprobe vfat >/dev/null 2>&1 || true
+    if ! mount -t vfat -o ro,nosuid,nodev,noexec "$esp_device" "$probe_dir" >/dev/null 2>&1; then
+        rmdir "$probe_dir" 2>/dev/null || true
+        return 1
+    fi
+    windows_loader=$probe_dir/EFI/Microsoft/Boot/bootmgfw.efi
+    if [ -s "$windows_loader" ] && [ ! -e "$probe_dir/EFI/C_OS" ]; then
+        result=0
+    else
+        result=1
+    fi
+    umount "$probe_dir" >/dev/null 2>&1 || result=1
+    rmdir "$probe_dir" 2>/dev/null || true
+    return "$result"
+}
+
+list_dualboot_root_partitions() {
+    [ -d /sys/firmware/efi ] || return 0
+    for partition_sys in /sys/class/block/*; do
+        [ -r "$partition_sys/partition" ] || continue
+        partition_name=${partition_sys##*/}
+        partition=/dev/$partition_name
+        is_eligible_dualboot_root_partition "$partition" || continue
+        disk=$(partition_parent_disk "$partition") || continue
+        size_mib=$(partition_size_mib "$partition")
+        size_label=$(awk -v mib="$size_mib" 'BEGIN {
+            if (mib >= 1024) printf "%.1f GiB", mib / 1024
+            else printf "%d MiB", mib
+        }')
+        model=$(partition_model "$disk")
+        filesystem=${PARTITION_FS:-неформатированный}
+        printf '%s|%s|%s|%s|%s\n' \
+            "$partition" "$size_label" "$disk" "$model" "$filesystem"
+    done
+}
+
+list_dualboot_esps() {
+    root_partition=$1
+    is_eligible_dualboot_root_partition "$root_partition" || \
+        fail "select an unmounted GPT Linux filesystem partition of at least 12 GiB"
+    selected_disk=$(partition_parent_disk "$root_partition") || \
+        fail "could not identify the selected Linux partition's physical disk"
+    for partition_sys in /sys/class/block/*; do
+        [ -r "$partition_sys/partition" ] || continue
+        partition_name=${partition_sys##*/}
+        partition=/dev/$partition_name
+        is_eligible_dualboot_esp "$partition" || continue
+        disk=$(partition_parent_disk "$partition") || continue
+        [ "$disk" = "$selected_disk" ] || continue
+        esp_has_windows_bootloader "$partition" || continue
+        size_mib=$(partition_size_mib "$partition")
+        size_label=$(awk -v mib="$size_mib" 'BEGIN {
+            if (mib >= 1024) printf "%.1f GiB", mib / 1024
+            else printf "%d MiB", mib
+        }')
+        model=$(partition_model "$disk")
+        printf '%s|%s|%s|%s\n' "$partition" "$size_label" "$disk" "$model"
+    done
+}
+
+validate_dualboot_targets() {
+    install_root_partition=$1
+    install_esp_partition=$2
+    [ -d /sys/firmware/efi ] || \
+        fail "dual boot requires that C_OS was started in UEFI mode"
+    is_eligible_dualboot_root_partition "$install_root_partition" || \
+        fail "the selected Linux partition is mounted, too small, or is not a GPT Linux filesystem partition"
+    is_eligible_dualboot_esp "$install_esp_partition" || \
+        fail "the selected EFI partition is not an unmounted GPT EFI System Partition"
+    root_disk=$(partition_parent_disk "$install_root_partition") || \
+        fail "could not identify the Linux partition's physical disk"
+    esp_disk=$(partition_parent_disk "$install_esp_partition") || \
+        fail "could not identify the EFI partition's physical disk"
+    [ "$root_disk" = "$esp_disk" ] || \
+        fail "the Linux partition and Windows EFI System Partition must be on the same disk"
+    [ "$install_root_partition" != "$install_esp_partition" ] || \
+        fail "the Linux partition and EFI System Partition must be different partitions"
+    esp_has_windows_bootloader "$install_esp_partition" || \
+        fail "the selected EFI partition must contain EFI/Microsoft/Boot/bootmgfw.efi and must not already contain EFI/C_OS"
+    install_disk=$root_disk
+}
+
 preflight() {
     require_root
+    preflight_mode=${1:-full-disk}
+    case "$preflight_mode" in
+        full-disk) ;;
+        dualboot)
+            [ -d /sys/firmware/efi ] || \
+                fail "dual boot is available only when C_OS is started in UEFI mode"
+            ;;
+        *) fail "unknown installer preflight mode" ;;
+    esac
     [ -x /usr/sbin/setup-disk ] || fail "Alpine disk setup tools are missing from this live image"
     if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
         details=$(tail -n 8 /run/c-os-lde-doctor.log | tr '\r\n' ' ' | cut -c 1-600)
@@ -84,6 +286,9 @@ preflight() {
         disk_packages="$disk_packages grub-efi dosfstools"
     else
         disk_packages="$disk_packages syslinux"
+    fi
+    if [ "$preflight_mode" = dualboot ]; then
+        disk_packages="$disk_packages $C_OS_DUALBOOT_PACKAGES"
     fi
     if ! has_global_ipv4; then
         attempts=0
@@ -157,6 +362,11 @@ configure_live_network() {
 
 read_install_config() {
     config_file=$1
+    install_mode=${2:-full-disk}
+    case "$install_mode" in
+        full-disk|dualboot) ;;
+        *) fail "unknown installation mode" ;;
+    esac
     case "$config_file" in
         /run/c-os-installer-config.*) ;;
         *) fail "the temporary installer settings file is not in /run" ;;
@@ -172,11 +382,20 @@ read_install_config() {
         fail "installer settings are not owned by the temporary installer account"
 
     exec 3< "$config_file"
-    IFS= read -r install_disk <&3 || fail "missing target disk"
-    IFS= read -r install_user <&3 || fail "missing account name"
-    IFS= read -r install_full_name <&3 || fail "missing account display name"
-    IFS= read -r install_hostname <&3 || fail "missing computer name"
-    IFS= read -r install_password <&3 || fail "missing account password"
+    if [ "$install_mode" = full-disk ]; then
+        IFS= read -r install_disk <&3 || fail "missing target disk"
+        IFS= read -r install_user <&3 || fail "missing account name"
+        IFS= read -r install_full_name <&3 || fail "missing account display name"
+        IFS= read -r install_hostname <&3 || fail "missing computer name"
+        IFS= read -r install_password <&3 || fail "missing account password"
+    else
+        IFS= read -r install_root_partition <&3 || fail "missing Linux root partition"
+        IFS= read -r install_esp_partition <&3 || fail "missing Windows EFI System Partition"
+        IFS= read -r install_user <&3 || fail "missing account name"
+        IFS= read -r install_full_name <&3 || fail "missing account display name"
+        IFS= read -r install_hostname <&3 || fail "missing computer name"
+        IFS= read -r install_password <&3 || fail "missing account password"
+    fi
     if IFS= read -r extra <&3; then
         fail "installer settings contain unexpected extra fields"
     fi
@@ -200,26 +419,30 @@ read_install_config() {
     case "$install_password" in
         *:*|*"$newline"*) fail "password cannot contain ':' or a newline" ;;
     esac
-    case "$install_disk" in
-        /dev/*) ;;
-        *) fail "invalid target disk path" ;;
-    esac
-    disk_name=${install_disk#/dev/}
-    case "$disk_name" in
-        ''|*[!A-Za-z0-9._-]*) fail "invalid target disk name" ;;
-    esac
-    [ -b "$install_disk" ] || fail "the selected disk is no longer available"
-    [ -d "/sys/block/$disk_name/device" ] || \
-        fail "select a whole disk, not an individual partition"
-    if awk -v disk="$install_disk" '
-        $1 == disk { mounted = 1 }
-        index($1, disk) == 1 {
-            suffix = substr($1, length(disk) + 1)
-            if (suffix ~ /^p?[0-9]+$/) mounted = 1
-        }
-        END { exit mounted ? 0 : 1 }
-    ' /proc/mounts; then
-        fail "the selected disk has a mounted partition; choose another disk"
+    if [ "$install_mode" = full-disk ]; then
+        case "$install_disk" in
+            /dev/*) ;;
+            *) fail "invalid target disk path" ;;
+        esac
+        disk_name=${install_disk#/dev/}
+        case "$disk_name" in
+            ''|*[!A-Za-z0-9._-]*) fail "invalid target disk name" ;;
+        esac
+        [ -b "$install_disk" ] || fail "the selected disk is no longer available"
+        [ -d "/sys/block/$disk_name/device" ] || \
+            fail "select a whole disk, not an individual partition"
+        if awk -v disk="$install_disk" '
+            $1 == disk { mounted = 1 }
+            index($1, disk) == 1 {
+                suffix = substr($1, length(disk) + 1)
+                if (suffix ~ /^p?[0-9]+$/) mounted = 1
+            }
+            END { exit mounted ? 0 : 1 }
+        ' /proc/mounts; then
+            fail "the selected disk has a mounted partition; choose another disk"
+        fi
+    else
+        validate_dualboot_targets "$install_root_partition" "$install_esp_partition"
     fi
     if [ "$install_user" != c-os ] && id "$install_user" >/dev/null 2>&1; then
         fail "that account name is already in use"
@@ -286,7 +509,70 @@ restore_live_state() {
     LIVE_STATE_SAVED=0
 }
 
+is_mountpoint_path() {
+    mount_path=$1
+    awk -v path="$mount_path" '$2 == path { mounted = 1 }
+        END { exit mounted ? 0 : 1 }' /proc/mounts
+}
+
+ensure_efi_variables_mounted() {
+    [ -d /sys/firmware/efi ] || \
+        fail "dual boot requires that C_OS was started in UEFI mode"
+    [ -d "$EFI_VARS_PATH" ] || \
+        fail "the EFI variables mount point is unavailable; no partition has been formatted"
+    efivars_type=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $3; exit }' /proc/mounts)
+    case "$efivars_type" in
+        efivarfs) ;;
+        '')
+            mount -t efivarfs -o nosuid,nodev,noexec efivarfs "$EFI_VARS_PATH" || \
+                fail "could not mount EFI variables; no partition has been formatted"
+            DUALBOOT_EFIVARS_MOUNTED=1
+            ;;
+        *)
+            fail "EFI variables are mounted with an unexpected filesystem; no partition has been formatted"
+            ;;
+    esac
+    efivars_options=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $4; exit }' /proc/mounts)
+    case ",$efivars_options," in
+        *,ro,*) fail "EFI variables are read-only; no partition has been formatted" ;;
+    esac
+}
+
+cleanup_efi_variables() {
+    [ "$DUALBOOT_EFIVARS_MOUNTED" -eq 1 ] || return 0
+    efivars_type=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $3; exit }' /proc/mounts)
+    if [ "$efivars_type" = efivarfs ]; then
+        umount "$EFI_VARS_PATH" >/dev/null 2>&1 || true
+    fi
+    DUALBOOT_EFIVARS_MOUNTED=0
+}
+
+cleanup_dualboot_mounts() {
+    for mount_path in \
+        "$DUALBOOT_SYS_BIND" "$DUALBOOT_PROC_BIND" "$DUALBOOT_DEV_BIND" \
+        "$DUALBOOT_ESP_MOUNT" "$DUALBOOT_ROOT_MOUNT"; do
+        [ -n "$mount_path" ] || continue
+        if is_mountpoint_path "$mount_path"; then
+            umount "$mount_path" >/dev/null 2>&1 || true
+        fi
+    done
+    [ -z "$DUALBOOT_ESP_MOUNT" ] || \
+        rmdir "$DUALBOOT_ESP_MOUNT" 2>/dev/null || true
+    [ -z "$DUALBOOT_ROOT_MOUNT" ] || \
+        rmdir "$DUALBOOT_ROOT_MOUNT" 2>/dev/null || true
+    DUALBOOT_ROOT_MOUNT=
+    DUALBOOT_ESP_MOUNT=
+    DUALBOOT_DEV_BIND=
+    DUALBOOT_PROC_BIND=
+    DUALBOOT_SYS_BIND=
+}
+
 cleanup() {
+    cleanup_dualboot_mounts
+    cleanup_efi_variables
     restore_live_state
 }
 
@@ -414,6 +700,9 @@ EOF
     for package in $C_OS_DESKTOP_PACKAGES; do
         printf '%s\n' "$package" >> /etc/apk/world
     done
+    if [ "$install_mode" = dualboot ]; then
+        printf '%s\n' grub-efi >> /etc/apk/world
+    fi
 
     printf '%s\n' "$install_hostname" > /etc/hostname
     cat > /etc/hosts <<EOF
@@ -536,6 +825,239 @@ install_system() {
     message "C_OS installation completed. Reboot when ready."
 }
 
+hash_efi_microsoft_tree() {
+    windows_tree=$DUALBOOT_ESP_MOUNT/EFI/Microsoft
+    [ -d "$windows_tree" ] || return 1
+    find "$windows_tree" -type f -exec sha256sum '{}' \; 2>/dev/null | \
+        sort | sha256sum | awk '{print $1}'
+}
+
+snapshot_esp_integrity() {
+    mount -t vfat -o ro,nosuid,nodev,noexec \
+        "$install_esp_partition" "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not mount the Windows EFI System Partition read-only"
+    windows_loader=$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi
+    [ -s "$windows_loader" ] || \
+        fail "Windows Boot Manager was not found on the selected EFI partition"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/C_OS" ] || \
+        fail "EFI/C_OS already exists; refusing to overwrite files on the EFI partition"
+    DUALBOOT_WINDOWS_HASH=$(hash_efi_microsoft_tree) || \
+        fail "could not verify Windows EFI files"
+    fallback_file=$DUALBOOT_ESP_MOUNT/EFI/BOOT/BOOTX64.EFI
+    DUALBOOT_FALLBACK_PRESENT=0
+    if [ -f "$fallback_file" ]; then
+        DUALBOOT_FALLBACK_PRESENT=1
+        DUALBOOT_FALLBACK_HASH=$(sha256sum "$fallback_file" | awk '{print $1}')
+        DUALBOOT_FALLBACK_BACKUP=$BACKUP_DIR/efi-fallback.original
+        cp -p "$fallback_file" "$DUALBOOT_FALLBACK_BACKUP" || \
+            fail "could not preserve the existing EFI fallback loader"
+    else
+        DUALBOOT_FALLBACK_HASH=
+        DUALBOOT_FALLBACK_BACKUP=
+    fi
+    umount "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not unmount the EFI partition after its read-only check"
+}
+
+verify_esp_integrity() {
+    windows_hash_after=$(hash_efi_microsoft_tree) || \
+        fail "Windows EFI files disappeared during installation"
+    [ "$windows_hash_after" = "$DUALBOOT_WINDOWS_HASH" ] || \
+        fail "Windows EFI files changed unexpectedly; check the EFI partition before rebooting"
+
+    fallback_file=$DUALBOOT_ESP_MOUNT/EFI/BOOT/BOOTX64.EFI
+    if [ "$DUALBOOT_FALLBACK_PRESENT" -eq 1 ]; then
+        fallback_hash_after=$(sha256sum "$fallback_file" 2>/dev/null | awk '{print $1}')
+        if [ ! -f "$fallback_file" ] || [ "$fallback_hash_after" != "$DUALBOOT_FALLBACK_HASH" ]; then
+            cp -p "$DUALBOOT_FALLBACK_BACKUP" "$fallback_file" || \
+                fail "the EFI fallback loader changed and could not be restored"
+            sync
+            fail "the EFI fallback loader was restored after an unexpected change; do not reboot until the EFI partition is checked"
+        fi
+    elif [ -e "$fallback_file" ]; then
+        if cmp -s "$fallback_file" "$DUALBOOT_ESP_MOUNT/EFI/C_OS/grubx64.efi"; then
+            rm -f "$fallback_file" || \
+                fail "could not remove an unexpected C_OS EFI fallback copy"
+            sync
+        fi
+        fail "an EFI fallback loader appeared unexpectedly; do not reboot until the EFI partition is checked"
+    fi
+}
+
+install_dualboot_system() {
+    config_file=$1
+    read_install_config "$config_file" dualboot
+    preflight dualboot
+    [ ! -e "$SUCCESS_MARKER" ] || rm -f "$SUCCESS_MARKER"
+
+    backup_live_state
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+
+    message "Checking UEFI boot variables and installing the tools for the confirmed dual-boot plan..."
+    # Intentional word splitting: these are fixed package IDs from the manifest.
+    # shellcheck disable=SC2086
+    apk add --no-progress sfdisk e2fsprogs dosfstools grub-efi $C_OS_DUALBOOT_PACKAGES || \
+        fail "could not install the UEFI dual-boot tools"
+    ensure_efi_variables_mounted
+    nvram_before=$(efibootmgr -v 2>&1) || \
+        fail "UEFI boot variables are unavailable; no partition has been formatted"
+    case "$nvram_before" in
+        *"C_OS"*) fail "a C_OS UEFI boot entry already exists; remove it or choose another installation target" ;;
+    esac
+    windows_nvram_before=$(printf '%s\n' "$nvram_before" | grep -i 'Windows Boot Manager' || true)
+
+    validate_dualboot_targets "$install_root_partition" "$install_esp_partition"
+    partition_table_before=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not read the existing partition table; no partition has been formatted"
+    [ -n "$partition_table_before" ] || \
+        fail "the selected disk has no readable partition table; no partition has been formatted"
+
+    DUALBOOT_ROOT_MOUNT=$(mktemp -d /run/c-os-dualboot-root.XXXXXX) || \
+        fail "could not prepare a temporary root mount point"
+    DUALBOOT_ESP_MOUNT=$(mktemp -d /run/c-os-dualboot-esp.XXXXXX) || \
+        fail "could not prepare a temporary EFI mount point"
+    snapshot_esp_integrity
+
+    message "Preparing the LDE desktop and account before formatting the selected Linux partition..."
+    prepare_installed_system
+    message "Formatting only $install_root_partition as ext4. The ESP and other partitions will not be formatted."
+    mkfs.ext4 -F -L C_OS_ROOT "$install_root_partition" || \
+        fail "could not format the selected Linux partition"
+    mount -t ext4 "$install_root_partition" "$DUALBOOT_ROOT_MOUNT" || \
+        fail "could not mount the newly formatted Linux partition"
+
+    message "Installing Alpine Linux and LDE into the selected root partition without changing the partition table..."
+    set +e
+    setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"
+    install_status=$?
+    set -e
+    [ "$install_status" -eq 0 ] || \
+        fail "partition installation failed (setup-disk exit code $install_status)"
+
+    partition_table_after=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not verify the partition table after installation"
+    [ "$partition_table_after" = "$partition_table_before" ] || \
+        fail "the partition table changed unexpectedly; inspect the disk before rebooting"
+
+    root_uuid=$(blkid -p -s UUID -o value "$install_root_partition" 2>/dev/null || true)
+    esp_uuid=$(blkid -p -s UUID -o value "$install_esp_partition" 2>/dev/null || true)
+    case "$root_uuid:$esp_uuid" in
+        *[!A-Za-z0-9:-]*|:*|*:) fail "could not read valid filesystem UUIDs for the installed system and EFI partition" ;;
+    esac
+    [ -s "$DUALBOOT_ROOT_MOUNT/boot/vmlinuz-virt" ] && \
+        [ -s "$DUALBOOT_ROOT_MOUNT/boot/initramfs-virt" ] || \
+        fail "the installed Linux kernel or initramfs is missing"
+
+    mount -t vfat -o rw,nosuid,nodev,noexec \
+        "$install_esp_partition" "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not mount the selected EFI partition for adding C_OS files"
+    [ -s "$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi" ] || \
+        fail "Windows Boot Manager disappeared before C_OS was installed"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/C_OS" ] || \
+        fail "EFI/C_OS appeared unexpectedly; refusing to overwrite EFI files"
+
+    mkdir -p "$DUALBOOT_ROOT_MOUNT/boot/efi" "$DUALBOOT_ROOT_MOUNT/etc/grub.d" \
+        "$DUALBOOT_ROOT_MOUNT/etc/default" "$DUALBOOT_ROOT_MOUNT/boot/grub"
+    if awk '$2 == "/boot/efi" { found = 1 }
+        END { exit found ? 0 : 1 }' "$DUALBOOT_ROOT_MOUNT/etc/fstab"; then
+        fail "the new root filesystem already contains an unexpected /boot/efi mount entry"
+    fi
+    printf 'UUID=%s\t/boot/efi\tvfat\tdefaults,nofail,umask=0077\t0 2\n' \
+        "$esp_uuid" >> "$DUALBOOT_ROOT_MOUNT/etc/fstab"
+
+    cat > "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows" <<EOF
+#!/bin/sh
+cat <<'C_OS_WINDOWS_MENU'
+menuentry 'Windows Boot Manager' --class windows {
+    insmod part_gpt
+    insmod fat
+    insmod search_fs_uuid
+    search --no-floppy --fs-uuid --set=root $esp_uuid
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+C_OS_WINDOWS_MENU
+EOF
+    chmod 0755 "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows"
+    grub_modules=sd-mod,usb-storage,ext4
+    case "$install_root_partition" in
+        /dev/nvme*) grub_modules="$grub_modules,nvme" ;;
+        /dev/mmc*) grub_modules="$grub_modules,mmc" ;;
+        /dev/cciss/*) grub_modules="$grub_modules,raid" ;;
+    esac
+    cat > "$DUALBOOT_ROOT_MOUNT/etc/default/grub" <<EOF
+GRUB_TIMEOUT=5
+GRUB_DISABLE_SUBMENU=y
+GRUB_DISABLE_RECOVERY=true
+GRUB_CMDLINE_LINUX_DEFAULT="modules=$grub_modules quiet rootfstype=ext4"
+GRUB_DISABLE_OS_PROBER=true
+EOF
+
+    DUALBOOT_DEV_BIND=$DUALBOOT_ROOT_MOUNT/dev
+    DUALBOOT_PROC_BIND=$DUALBOOT_ROOT_MOUNT/proc
+    DUALBOOT_SYS_BIND=$DUALBOOT_ROOT_MOUNT/sys
+    mkdir -p "$DUALBOOT_DEV_BIND" "$DUALBOOT_PROC_BIND" "$DUALBOOT_SYS_BIND"
+    mount --bind /dev "$DUALBOOT_DEV_BIND" || fail "could not prepare /dev for the GRUB configuration"
+    mount --bind /proc "$DUALBOOT_PROC_BIND" || fail "could not prepare /proc for the GRUB configuration"
+    mount --bind /sys "$DUALBOOT_SYS_BIND" || fail "could not prepare /sys for the GRUB configuration"
+    chroot "$DUALBOOT_ROOT_MOUNT" /usr/sbin/grub-mkconfig -o /boot/grub/grub.cfg || \
+        fail "could not generate the C_OS and Windows GRUB menu"
+    grep -Fq 'vmlinuz-virt' "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
+        fail "the generated GRUB menu does not contain the C_OS Linux kernel"
+    grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
+        "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
+        fail "the generated GRUB menu does not contain the Windows Boot Manager entry"
+    umount "$DUALBOOT_SYS_BIND" || fail "could not unmount the target /sys bind mount"
+    DUALBOOT_SYS_BIND=
+    umount "$DUALBOOT_PROC_BIND" || fail "could not unmount the target /proc bind mount"
+    DUALBOOT_PROC_BIND=
+    umount "$DUALBOOT_DEV_BIND" || fail "could not unmount the target /dev bind mount"
+    DUALBOOT_DEV_BIND=
+
+    grub-install --target=x86_64-efi \
+        --efi-directory="$DUALBOOT_ESP_MOUNT" \
+        --boot-directory="$DUALBOOT_ROOT_MOUNT/boot" \
+        --bootloader-id=C_OS --no-nvram || \
+        fail "could not install the C_OS UEFI loader"
+    [ -s "$DUALBOOT_ESP_MOUNT/EFI/C_OS/grubx64.efi" ] || \
+        fail "the C_OS EFI loader was not written to EFI/C_OS"
+    verify_esp_integrity
+
+    partition_table_after=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not recheck the partition table before registering C_OS"
+    [ "$partition_table_after" = "$partition_table_before" ] || \
+        fail "the partition table changed unexpectedly; inspect the disk before rebooting"
+    sync
+    umount "$DUALBOOT_ESP_MOUNT" || fail "could not unmount the EFI partition cleanly"
+    umount "$DUALBOOT_ROOT_MOUNT" || fail "could not unmount the installed Linux partition cleanly"
+
+    esp_partition_number=$(cat "/sys/class/block/${install_esp_partition#/dev/}/partition" 2>/dev/null || true)
+    case "$esp_partition_number" in ''|*[!0-9]*) fail "could not determine the EFI partition number" ;; esac
+    efibootmgr -c -d "$install_disk" -p "$esp_partition_number" \
+        -L C_OS -l '\EFI\C_OS\grubx64.efi' || \
+        fail "C_OS was installed, but the UEFI firmware refused to add its boot entry. Windows files were preserved."
+    nvram_after=$(efibootmgr -v 2>&1) || \
+        fail "could not verify the new UEFI boot entry"
+    printf '%s\n' "$nvram_after" | grep -Fq '\EFI\C_OS\grubx64.efi' || \
+        fail "the UEFI C_OS boot entry was not found after registration"
+    if [ -n "$windows_nvram_before" ]; then
+        while IFS= read -r windows_entry; do
+            [ -z "$windows_entry" ] && continue
+            printf '%s\n' "$nvram_after" | grep -Fqx "$windows_entry" || \
+                fail "a pre-existing Windows UEFI entry is missing; inspect firmware boot options before rebooting"
+        done <<EOF
+$windows_nvram_before
+EOF
+    fi
+
+    cleanup_dualboot_mounts
+    restore_live_state
+    printf '%s\n' installed > "$SUCCESS_MARKER"
+    chmod 0600 "$SUCCESS_MARKER"
+    message "C_OS dual-boot installation completed. Windows Boot Manager remains available from the GRUB menu."
+}
+
 reboot_after_install() {
     require_root
     [ -f "$SUCCESS_MARKER" ] || fail "no successful C_OS installation is waiting to reboot"
@@ -550,6 +1072,20 @@ main() {
         --preflight)
             [ "$#" -eq 1 ] || fail "unexpected preflight arguments"
             preflight
+            ;;
+        --preflight-dualboot)
+            [ "$#" -eq 1 ] || fail "unexpected dual-boot preflight arguments"
+            preflight dualboot
+            ;;
+        --list-dualboot-root-partitions)
+            [ "$#" -eq 1 ] || fail "unexpected partition-list arguments"
+            require_root
+            list_dualboot_root_partitions
+            ;;
+        --list-dualboot-esps)
+            [ "$#" -eq 2 ] || fail "expected one Linux root partition"
+            require_root
+            list_dualboot_esps "$2"
             ;;
         --report-live-status)
             [ "$#" -ge 2 ] || fail "expected a live status code"
@@ -568,12 +1104,16 @@ main() {
             [ "$#" -eq 2 ] || fail "expected one temporary installer settings file"
             install_system "$2"
             ;;
+        --install-dualboot)
+            [ "$#" -eq 2 ] || fail "expected one temporary dual-boot settings file"
+            install_dualboot_system "$2"
+            ;;
         --reboot)
             [ "$#" -eq 1 ] || fail "unexpected reboot arguments"
             reboot_after_install
             ;;
         *)
-            fail "use --preflight, --report-live-status CODE [DETAIL], --configure-network, --setup-alpine, --install FILE, or --reboot"
+            fail "use --preflight, --preflight-dualboot, --list-dualboot-root-partitions, --list-dualboot-esps PARTITION, --report-live-status CODE [DETAIL], --configure-network, --setup-alpine, --install FILE, --install-dualboot FILE, or --reboot"
             ;;
     esac
 }

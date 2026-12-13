@@ -32,7 +32,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     name: Build Alpine Linux x86_64 ISO
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -131,10 +131,11 @@ jobs:
             echo "- Maximum: **$limit bytes**"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install QEMU for the Linux boot smoke test
+      - name: Install QEMU, OVMF, and image tools for VM smoke tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 ovmf xorriso dosfstools util-linux e2fsprogs
 
       - name: Boot Alpine ISO and capture screenshot/serial log
         run: |
@@ -142,6 +143,14 @@ jobs:
             --iso build/alpine-c-os-3.25/out/c_os-alpine.iso \
             --output-dir build/alpine-c-os-3.25/qemu-smoke \
             --seconds 90
+
+      - name: Install C_OS on a disposable GPT disk in UEFI QEMU
+        timeout-minutes: 30
+        run: |
+          python3 tools/alpine/qemu_dualboot_smoke.py \
+            --iso build/alpine-c-os-3.25/out/c_os-alpine.iso \
+            --output-dir build/alpine-c-os-3.25/qemu-dualboot-smoke \
+            --timeout 1500
 
       - name: Upload C_OS Linux ISO
         if: ${{ always() && steps.build_alpine.outcome == 'success' && steps.size_check.outcome == 'success' }}
@@ -158,6 +167,15 @@ jobs:
         with:
           name: c_os-linux-alpine-qemu-smoke
           path: build/alpine-c-os-3.25/qemu-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload dual-boot QEMU install logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c_os-linux-alpine-dualboot-qemu-smoke
+          path: build/alpine-c-os-3.25/qemu-dualboot-smoke/
           if-no-files-found: warn
           retention-days: 30
 

@@ -110,6 +110,83 @@ select_disk() {
     printf '%s\n' "$selected_disk"
 }
 
+select_install_mode() {
+    if [ ! -d /sys/firmware/efi ]; then
+        printf '%s\n' full-disk
+        return 0
+    fi
+
+    zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=760 --height=340 \
+        --text="Выберите способ установки. Полная установка удалит все разделы диска. Dual boot требует заранее подготовленного GPT Linux-раздела и EFI-раздела Windows." \
+        --column="Выбрать" --column="Режим" --column="Что будет сделано" \
+        --print-column=2 \
+        true full-disk "Полностью очистить отдельный диск" \
+        false dualboot "Установить рядом с Windows в выбранный Linux-раздел"
+}
+
+select_dualboot_root() {
+    partitions=$(doas "$ROOT_HELPER" --list-dualboot-root-partitions 2>/dev/null) || {
+        show_error "Не удалось прочитать таблицу разделов. Перезапустите установщик из live ISO в режиме UEFI."
+        return 1
+    }
+    [ -n "$partitions" ] || {
+        show_error "Не найден подходящий GPT Linux-раздел размером не менее 12 GiB. Подготовьте отдельный Linux-раздел; установщик не будет менять разметку."
+        return 1
+    }
+
+    set --
+    first=true
+    while IFS='|' read -r partition size disk model filesystem; do
+        [ -n "$partition" ] || continue
+        set -- "$@" "$first" "$partition" "$size" "$disk" "$model" "$filesystem"
+        first=false
+    done <<EOF
+$partitions
+EOF
+    [ "$#" -gt 0 ] || return 1
+
+    selected_partition=$(zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=900 --height=480 \
+        --text="Выберите только заранее выделенный Linux-раздел. Именно этот раздел будет отформатирован; таблица разделов не изменится." \
+        --column="Выбрать" --column="Linux-раздел" --column="Размер" \
+        --column="Диск" --column="Модель" --column="Файловая система" \
+        --print-column=2 "$@") || return 1
+    [ -n "$selected_partition" ] || return 1
+    printf '%s\n' "$selected_partition"
+}
+
+select_dualboot_esp() {
+    root_partition=$1
+    partitions=$(doas "$ROOT_HELPER" --list-dualboot-esps "$root_partition" 2>/dev/null) || {
+        show_error "Не удалось проверить EFI-разделы этого диска."
+        return 1
+    }
+    [ -n "$partitions" ] || {
+        show_error "На диске не найден незанятый EFI-раздел с EFI/Microsoft/Boot/bootmgfw.efi. Убедитесь, что Windows Boot Manager доступен на этой ESP."
+        return 1
+    }
+
+    set --
+    first=true
+    while IFS='|' read -r partition size disk model; do
+        [ -n "$partition" ] || continue
+        set -- "$@" "$first" "$partition" "$size" "$disk" "$model"
+        first=false
+    done <<EOF
+$partitions
+EOF
+    [ "$#" -gt 0 ] || return 1
+
+    selected_partition=$(zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=820 --height=420 \
+        --text="Выберите ESP на том же диске. Она будет подключена без форматирования; Windows-файлы и EFI/BOOT/BOOTX64.EFI сохраняются." \
+        --column="Выбрать" --column="EFI-раздел" --column="Размер" \
+        --column="Диск" --column="Модель" --print-column=2 "$@") || return 1
+    [ -n "$selected_partition" ] || return 1
+    printf '%s\n' "$selected_partition"
+}
+
 main() {
     if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
         show_error "Графический сеанс не запущен. Сначала выберите в C_OS Launcher пункт графической установки."
@@ -122,16 +199,33 @@ main() {
 
     if ! zenity --question --no-markup --title="$TITLE" --width=600 \
         --ok-label="Продолжить" --cancel-label="Закрыть" \
-        --text="Установщик подготовит Alpine Linux с существующей оболочкой LDE, экраном входа greetd и Firefox.\n\nДля установки нужен Интернет. Во время установки будут загружены системные пакеты и приложения. После завершения компьютер можно перезагрузить и войти в LDE.\n\nНужно выбрать диск: его содержимое будет полностью удалено. Для рабочего стола рекомендуется диск не меньше 12 ГБ."; then
+        --text="Установщик подготовит Alpine Linux с существующей оболочкой LDE, экраном входа greetd и Firefox. Для установки нужен Интернет; системные пакеты и приложения будут загружены.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить C_OS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB."; then
         return 0
     fi
 
-    if ! run_with_progress "Проверяем Интернет и доступность пакетов LDE" \
-        doas "$ROOT_HELPER" --preflight; then
-        return 1
-    fi
+    install_mode=$(select_install_mode) || return 0
+    case "$install_mode" in
+        full-disk)
+            if ! run_with_progress "Проверяем Интернет и доступность пакетов LDE" \
+                doas "$ROOT_HELPER" --preflight; then
+                return 1
+            fi
+            disk=$(select_disk) || return 0
+            ;;
+        dualboot)
+            if ! run_with_progress "Проверяем Интернет и пакеты для безопасной UEFI-установки" \
+                doas "$ROOT_HELPER" --preflight-dualboot; then
+                return 1
+            fi
+            root_partition=$(select_dualboot_root) || return 0
+            esp_partition=$(select_dualboot_esp "$root_partition") || return 0
+            ;;
+        *)
+            show_error "Выбран неизвестный режим установки."
+            return 1
+            ;;
+    esac
 
-    disk=$(select_disk) || return 0
     form_values=$(zenity --forms --no-markup --title="$TITLE" --width=560 \
         --text="Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
         --add-entry="Ваше имя" \
@@ -204,11 +298,20 @@ EOF
     }
     unset password_confirm
 
-    if ! zenity --question --no-markup --title="$TITLE" --width=600 \
-        --ok-label="Начать установку" --cancel-label="Назад" \
-        --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета."; then
-        unset password
-        return 0
+    if [ "$install_mode" = full-disk ]; then
+        if ! zenity --question --no-markup --title="$TITLE" --width=600 \
+            --ok-label="Начать установку" --cancel-label="Назад" \
+            --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета."; then
+            unset password
+            return 0
+        fi
+    else
+        if ! zenity --question --no-markup --title="$TITLE" --width=720 \
+            --ok-label="Отформатировать выбранный раздел" --cancel-label="Назад" \
+            --text="Проверьте план установки.\n\nБудет отформатирован только Linux-раздел $root_partition (ext4); все данные на нём будут удалены.\n\nБез изменений останутся таблица разделов, остальные разделы, EFI System Partition $esp_partition и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. C_OS добавит собственный загрузчик только в EFI/C_OS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись C_OS в UEFI. В меню GRUB будет пункт Windows Boot Manager.\n\nESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного C_OS необходимо отключить. Продолжить?"; then
+            unset password
+            return 0
+        fi
     fi
 
     CONFIG_FILE=$(mktemp "/run/c-os-installer-config.XXXXXX") || {
@@ -217,20 +320,37 @@ EOF
         return 1
     }
     chmod 0600 "$CONFIG_FILE"
-    printf '%s\n' "$disk" "$username" "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
+    if [ "$install_mode" = full-disk ]; then
+        printf '%s\n' "$disk" "$username" "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
+    else
+        printf '%s\n' "$root_partition" "$esp_partition" "$username" \
+            "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
+    fi
     unset password
 
-    if ! run_with_progress "Устанавливаем Alpine Linux и LDE. Не выключайте компьютер." \
-        doas "$ROOT_HELPER" --install "$CONFIG_FILE"; then
-        return 1
+    if [ "$install_mode" = full-disk ]; then
+        if ! run_with_progress "Устанавливаем Alpine Linux и LDE. Не выключайте компьютер." \
+            doas "$ROOT_HELPER" --install "$CONFIG_FILE"; then
+            return 1
+        fi
+    else
+        if ! run_with_progress "Устанавливаем C_OS в выбранный Linux-раздел и сохраняем Windows-загрузчик." \
+            doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"; then
+            return 1
+        fi
     fi
     rm -f "$CONFIG_FILE"
     CONFIG_FILE=
 
+    if [ "$install_mode" = dualboot ]; then
+        completion_text="Установка завершена. Запись C_OS добавлена в UEFI; в меню GRUB доступны C_OS и Windows Boot Manager. После перезагрузки извлеките ISO из виртуального привода. Secure Boot должен быть отключён для загрузки C_OS. Перезагрузить сейчас?"
+    else
+        completion_text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"
+    fi
     if [ "$(id -un 2>/dev/null || true)" = c-os-live ]; then
-        if zenity --question --no-markup --title="$TITLE" --width=560 \
+        if zenity --question --no-markup --title="$TITLE" --width=620 \
             --ok-label="Перезагрузить" --cancel-label="Позже" \
-            --text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"; then
+            --text="$completion_text"; then
             doas "$ROOT_HELPER" --reboot || show_error "Не удалось перезагрузить систему автоматически. Перезагрузите ее из меню питания."
         else
             show_info "Система установлена. Перезагрузите компьютер позже и извлеките ISO из виртуального привода."
