@@ -49,6 +49,17 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn("waybar", live_packages)
         self.assertNotIn("wofi", live_packages)
 
+    def test_overlay_installs_live_manifest_packages_at_boot(self):
+        overlay = OVERLAY.read_text()
+        self.assertIn('. "$REPO_ROOT/tools/alpine/c-os-packages.sh"', overlay)
+        self.assertIn(
+            'printf \'%s\\n\' $C_OS_LIVE_PACKAGES > "$tmp/etc/apk/world"',
+            overlay,
+        )
+        live_packages = package_set("C_OS_LIVE_PACKAGES")
+        for package in ("dbus", "foot", "seatd", "sway", "zenity"):
+            self.assertIn(package, live_packages)
+
     def test_overlay_installs_existing_lde_and_generates_layer_shell_binding(self):
         overlay = OVERLAY.read_text()
         self.assertIn('sh "$REPO_ROOT/vendor/LDE/install.sh"', overlay)

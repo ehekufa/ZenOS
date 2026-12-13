@@ -30,7 +30,12 @@ printf '%s\n' \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main" \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community" \
     > "$tmp/etc/apk/repositories"
-printf '%s\n' alpine-base > "$tmp/etc/apk/world"
+. "$REPO_ROOT/tools/alpine/c-os-packages.sh"
+# The ISO contains these APKs in its local boot repository; list them in
+# /etc/apk/world as well so Alpine actually installs the desktop on startup.
+# Intentional word splitting: this manifest is a fixed list of APK package IDs.
+# shellcheck disable=SC2086
+printf '%s\n' $C_OS_LIVE_PACKAGES > "$tmp/etc/apk/world"
 if [ -n "${PACKAGER_PUBKEY:-}" ] && [ -f "$PACKAGER_PUBKEY" ]; then
     mkdir -p "$tmp/etc/apk/keys"
     install -m 0644 "$PACKAGER_PUBKEY" \
