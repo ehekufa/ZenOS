@@ -181,6 +181,28 @@ echo "Using Alpine's prebuilt linux-virt kernel; no kernel compilation is perfor
         --repository "$repo_base/community"
 )
 
+# Assert that the generated boot overlay contains current session code and the
+# packages requested by /etc/apk/world before spending time on a QEMU boot.
+apkovl_archive=
+for cached_apkovl in "$WORK_DIR"/apkovl_c_os_*; do
+    [ -f "$cached_apkovl/c-os.apkovl.tar.gz" ] || continue
+    apkovl_archive=$cached_apkovl/c-os.apkovl.tar.gz
+    break
+done
+[ -n "$apkovl_archive" ] || {
+    echo "error: mkimage did not create the C_OS boot overlay cache section" >&2
+    exit 1
+}
+tar -xOzf "$apkovl_archive" ./usr/local/bin/c-os-lde-session | \
+    grep -Fq 'LOG_B64=' || {
+        echo "error: C_OS boot overlay does not contain the current LDE session helper" >&2
+        exit 1
+    }
+tar -xOzf "$apkovl_archive" ./etc/apk/world | grep -Fxq sway || {
+    echo "error: C_OS boot overlay world list does not install Sway" >&2
+    exit 1
+}
+
 [ -s "$ISO" ] || {
     echo "error: mkimage did not create $ISO" >&2
     exit 1
