@@ -16,6 +16,7 @@ rc_add() {
 
 mkdir -p \
     "$tmp/etc/apk" \
+    "$tmp/etc/NetworkManager/conf.d" \
     "$tmp/etc/NetworkManager/system-connections" \
     "$tmp/etc/default" \
     "$tmp/etc/sway" \
@@ -27,6 +28,16 @@ mkdir -p \
     "$tmp/usr/local/sbin" \
     "$tmp/usr/share/applications"
 chmod 0700 "$tmp/etc/NetworkManager/system-connections"
+cat > "$tmp/etc/NetworkManager/conf.d/20-zenos-managed-devices.conf" <<'EOF'
+[device-ethernet]
+match-device=type:ethernet
+managed=1
+
+[device-wifi]
+match-device=type:wifi
+managed=1
+EOF
+chmod 0644 "$tmp/etc/NetworkManager/conf.d/20-zenos-managed-devices.conf"
 
 printf '%s\n' "$HOSTNAME" > "$tmp/etc/hostname"
 cat > "$tmp/etc/os-release" <<EOF
