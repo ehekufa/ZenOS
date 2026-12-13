@@ -54,6 +54,7 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("rc_add c-os-network-status default", overlay)
         self.assertIn("after networkmanager c-os-networkmanager", overlay)
         self.assertIn('nmcli device set "$device" managed yes', overlay)
+        self.assertIn("manager_status=$manager_status", overlay)
         self.assertIn("plugins=keyfile,ifupdown", overlay)
         self.assertIn("managed=true", overlay)
         self.assertIn("match-device=type:ethernet", overlay)

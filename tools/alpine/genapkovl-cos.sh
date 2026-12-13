@@ -265,9 +265,10 @@ depend() {
 }
 
 start() {
-    local devices device attempts
+    local devices device attempts output
     attempts=0
     devices=
+    : > /run/c-os-networkmanager.status
     while [ "$attempts" -lt 10 ]; do
         devices=$(nmcli -t -f DEVICE,TYPE device status 2>/dev/null | \
             awk -F: '$2 == "ethernet" || $2 == "wifi" {print $1}' || true)
@@ -275,23 +276,33 @@ start() {
         attempts=$((attempts + 1))
         sleep 1
     done
-    [ -n "$devices" ] || return 0
+    if [ -z "$devices" ]; then
+        printf '%s\n' 'No Ethernet or Wi-Fi devices detected by NetworkManager.' \
+            > /run/c-os-networkmanager.status
+        return 0
+    fi
 
     ebegin "Enabling NetworkManager control of Ethernet and Wi-Fi devices"
     nmcli networking on >/dev/null 2>&1 || {
+        printf '%s\n' 'nmcli networking on failed' > /run/c-os-networkmanager.status
         eend 1
         return 1
     }
     while IFS= read -r device; do
         [ -n "$device" ] || continue
-        if ! nmcli device set "$device" managed yes >/dev/null 2>&1; then
-            eerror "Could not mark $device as managed by NetworkManager"
+        if output=$(nmcli device set "$device" managed yes 2>&1); then
+            printf '%s=managed %s\n' "$device" "$output" >> /run/c-os-networkmanager.status
+        else
+            printf '%s=error %s\n' "$device" "$output" >> /run/c-os-networkmanager.status
+            eerror "Could not mark $device as managed by NetworkManager: $output"
             eend 1
             return 1
         fi
     done <<DEVICE_LIST
 $devices
 DEVICE_LIST
+    nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>&1 | \
+        tr '\n' ';' >> /run/c-os-networkmanager.status || true
     eend 0
 }
 EOF
@@ -324,6 +335,13 @@ start() {
     else
         nm_service=$(rc-service networkmanager status 2>&1 | \
             tr '\n' ';' | cut -c 1-120 || true)
+        manager_service=$(rc-service c-os-networkmanager status 2>&1 | \
+            tr '\n' ';' | cut -c 1-120 || true)
+        manager_status=missing
+        if [ -r /run/c-os-networkmanager.status ]; then
+            manager_status=$(tr '\n' ';' < /run/c-os-networkmanager.status | \
+                cut -c 1-360 || true)
+        fi
         nm_general=$(nmcli -t -f STATE,CONNECTIVITY general 2>&1 | \
             tr '\n' ';' | cut -c 1-160 || true)
         nm_devices=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>&1 | \
@@ -332,7 +350,7 @@ start() {
         kernel_net=$(dmesg 2>/dev/null | \
             grep -E -i 'e1000|eth[0-9]|enp[0-9]|link is|firmware' | \
             tail -n 5 | tr '\n' ';' | cut -c 1-400 || true)
-        status="C_OS_NETWORK_NO_IPV4 nm_service=$nm_service nm_general=$nm_general nm_devices=$nm_devices links=$links kernel_net=$kernel_net"
+        status="C_OS_NETWORK_NO_IPV4 nm_service=$nm_service manager_service=$manager_service manager_status=$manager_status nm_general=$nm_general nm_devices=$nm_devices links=$links kernel_net=$kernel_net"
     fi
     if [ -c /dev/ttyS0 ]; then
         printf '%s\n' "$status" > /dev/ttyS0
