@@ -38,29 +38,14 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("mount -t efivarfs", TEST_INSTALLER)
         self.assertIn("--install-dualboot", TEST_INSTALLER)
         self.assertIn("C_OS_DUALBOOT_TEST_PASS", TEST_INSTALLER)
-        self.assertIn("C_OS_DUALBOOT_TEST_INSTALL_LOG_BEGIN", TEST_INSTALLER)
-        self.assertIn("replace(chr(13), chr(10))", TEST_INSTALLER)
+        self.assertIn("C_OS_DUALBOOT_TEST_INSTALL_LOG_TAIL_BEGIN", TEST_INSTALLER)
+        self.assertIn("tail -c 2500", TEST_INSTALLER)
         self.assertIn("EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
         self.assertIn("EFI/BOOT/BOOTX64.EFI", TEST_INSTALLER)
         self.assertIn("chainloader /EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
         self.assertIn("efibootmgr", TEST_INSTALLER)
         self.assertIn(r"-l '\EFI\Microsoft\Boot\bootmgfw.efi'", TEST_INSTALLER)
         self.assertIn(r"grep -Fq '\EFI\C_OS\grubx64.efi'", TEST_INSTALLER)
-
-    def test_qemu_failure_diagnostics_normalize_progress_and_keep_the_final_error(self):
-        start = TEST_INSTALLER.index("python3 -c '\n") + len("python3 -c '\n")
-        end = TEST_INSTALLER.index("\n' /run/c-os-qemu-dualboot-install.log", start)
-        diagnostic_script = TEST_INSTALLER[start:end]
-        with tempfile.TemporaryDirectory() as temp_dir:
-            log = Path(temp_dir) / "install.log"
-            log.write_bytes(b"progress 1%\rprogress 2%\r\x1b[31mfinal error\x1b[0m\n")
-            result = subprocess.run(
-                ["python3", "-c", diagnostic_script, str(log)],
-                check=True,
-                text=True,
-                capture_output=True,
-            )
-        self.assertEqual(result.stdout.splitlines(), ["progress 1%", "progress 2%", "final error"])
 
     def test_test_manifest_avoids_downloading_the_full_desktop(self):
         manifest = (

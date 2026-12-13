@@ -41,14 +41,11 @@ fail_test() {
     serial "C_OS_DUALBOOT_TEST_FAIL=$reason"
     if [ -f /run/c-os-qemu-dualboot-install.log ]; then
         {
-            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_BEGIN
-            python3 -c '
-import re, sys
-text = open(sys.argv[1], errors="replace").read().replace(chr(13), chr(10))
-text = re.sub(chr(27) + r"\[[0-?]*[ -/]*[@-~]", "", text)
-print(chr(10).join(line[:200] for line in text.splitlines()[-12:]))
-' /run/c-os-qemu-dualboot-install.log
-            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_END
+            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_BYTES
+            wc -c < /run/c-os-qemu-dualboot-install.log
+            printf '%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_TAIL_BEGIN
+            tail -c 2500 /run/c-os-qemu-dualboot-install.log
+            printf '\n%s\n' C_OS_DUALBOOT_TEST_INSTALL_LOG_TAIL_END
         } > /dev/ttyS0 2>/dev/null || true
     fi
     exit 1
