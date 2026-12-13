@@ -61,6 +61,15 @@ class Actions:
             "battery": sysinfo.battery(),
         }
 
+    def open_network_settings(self) -> Result:
+        """Open the NetworkManager TUI in a terminal with administrator access."""
+        missing = [name for name in ("foot", "doas", "nmtui") if not proc.which(name)]
+        if missing:
+            return Result.failure("Настройки сети недоступны: нет " + ", ".join(missing))
+        if proc.spawn(["foot", "-e", "doas", "nmtui"]):
+            return Result.success("Открываю настройки Ethernet и Wi-Fi")
+        return Result.failure("Не удалось открыть настройки сети")
+
     # --- окна -----------------------------------------------------------
     def focus_window(self, con_id) -> Result:
         if not self.sway.connected:

@@ -136,9 +136,7 @@ class Context:
         return True
 
     def _do_network_toggle(self, data=None):
-        info = self.actions.indicators()["network"]
-        self.state.toast(info.detail or "Сеть: нет данных", 4.0)
-        return True
+        return self._report(self.actions.open_network_settings())
 
     def _do_ws_focus(self, number):
         return self._report(self.actions.focus_workspace(int(number)))

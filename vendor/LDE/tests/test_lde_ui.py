@@ -7,6 +7,7 @@
 
 import json
 import unittest
+from unittest import mock
 
 from tests.lde_support import LdeTestCase, RecordingSway, tree, window, workspace
 
@@ -42,6 +43,33 @@ class PanelTests(LdeTestCase):
         desktop = self.desktop()
         self.click_hit(desktop, "quick.toggle")
         self.assertEqual(desktop.state.overlay, "quick")
+
+    def test_network_indicator_opens_network_manager_settings(self):
+        from lde.system.actions import Result
+
+        desktop = self.desktop()
+        opened = []
+        desktop.actions.open_network_settings = lambda: (
+            opened.append(True) or Result.success("Открываю настройки Ethernet и Wi-Fi")
+        )
+
+        self.click_hit(desktop, "network.toggle")
+
+        self.assertEqual(opened, [True])
+        self.assertEqual(desktop.state.toast_text, "Открываю настройки Ethernet и Wi-Fi")
+
+    def test_network_settings_launches_nmtui_in_foot_with_doas(self):
+        desktop = self.desktop()
+        available = {"foot", "doas", "nmtui"}
+        with mock.patch(
+            "lde.system.actions.proc.which",
+            side_effect=lambda command: f"/usr/bin/{command}" if command in available else None,
+        ):
+            with mock.patch("lde.system.actions.proc.spawn", return_value=True) as spawn:
+                result = desktop.actions.open_network_settings()
+
+        self.assertTrue(result.ok)
+        spawn.assert_called_once_with(["foot", "-e", "doas", "nmtui"])
 
     def test_workspace_indicator_sends_sway_command(self):
         sway = RecordingSway()

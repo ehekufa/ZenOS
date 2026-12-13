@@ -6,23 +6,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AlpinePrebuiltKernelTests(unittest.TestCase):
-    def test_iso_profile_uses_the_prebuilt_virt_kernel(self):
+    def test_iso_profile_uses_the_prebuilt_lts_kernel_and_hardware_firmware(self):
         profile = (ROOT / "tools/alpine/mkimg.zz_c_os.sh").read_text()
         build_script = (ROOT / "tools/alpine/build-image.sh").read_text()
 
-        self.assertIn('kernel_flavors="virt"', profile)
+        self.assertIn('kernel_flavors="lts"', profile)
         self.assertIn('title="ZenOS Linux"', profile)
         self.assertIn('profile_abbrev="zenos"', profile)
         self.assertIn('image_name="zenos-alpine"', profile)
         self.assertIn('output_filename="zenos-alpine.iso"', profile)
         self.assertIn('hostname="zenos"', profile)
         self.assertIn('ISO=$OUT_DIR/zenos-alpine.iso', build_script)
-        self.assertIn("Using Alpine's prebuilt linux-virt kernel", build_script)
+        self.assertIn("Using Alpine's prebuilt linux-lts kernel with full firmware", build_script)
         self.assertIn('for cached_apkovl in "$WORK_DIR"/apkovl_zenos_*; do', build_script)
         self.assertIn('rm -rf "$cached_apkovl"', build_script)
         self.assertIn("verify_apkovl() {", build_script)
         self.assertIn("grep -Fq 'LOG_B64='", build_script)
-        self.assertIn('for verify_package in dbus foot seatd sway zenity; do', build_script)
+        self.assertIn("./usr/share/applications/zenos-network.desktop", build_script)
+        self.assertIn('networkmanager-wifi', build_script)
+        self.assertIn('for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do', build_script)
         self.assertIn('verify_apkovl "$apkovl_archive" "ZenOS boot overlay"', build_script)
         self.assertIn("does not identify the operating system as ZenOS", build_script)
         self.assertIn("does not brand the installed GRUB menu as ZenOS", build_script)
@@ -57,8 +59,9 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
 
         self.assertIn('      - "vendor/LDE/**"', workflow)
         self.assertIn("make lde-test PYTHON=", workflow)
-        self.assertIn("C_OS_BASE_MAX_BYTES=1000000000", workflow)
+        self.assertIn("C_OS_BASE_MAX_BYTES=2000000000", workflow)
         self.assertIn("Installed ZenOS base estimate:", workflow)
+        self.assertIn("ISO_MAX_BYTES=1000000000", workflow)
         self.assertIn("Base APK package-tree estimate", workflow)
         self.assertIn("build/alpine-zenos-3.25/aports", workflow)
         self.assertIn("build/alpine-zenos-3.25/apk-cache", workflow)

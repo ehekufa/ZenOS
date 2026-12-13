@@ -282,7 +282,7 @@ preflight() {
         details=$(tail -n 8 /run/c-os-lde-doctor.log | tr '\r\n' ' ' | cut -c 1-600)
         fail "the LDE runtime or wlroots layer-shell protocol is incomplete: $details"
     fi
-    disk_packages="sfdisk e2fsprogs linux-virt"
+    disk_packages="sfdisk e2fsprogs linux-lts"
     if [ -d /sys/firmware/efi ]; then
         disk_packages="$disk_packages grub-efi dosfstools"
     else
@@ -293,29 +293,16 @@ preflight() {
     fi
     if ! has_global_ipv4; then
         attempts=0
-        if [ -L /etc/runlevels/default/networkmanager ]; then
-            # If NetworkManager is already active, do not restart ifupdown
-            # against loopback-only /etc/network/interfaces while DHCP starts.
-            rc-service networkmanager restart >/dev/null 2>&1 || \
-                rc-service networkmanager start >/dev/null 2>&1 || true
-            while [ "$attempts" -lt 15 ] && ! has_global_ipv4; do
-                sleep 1
-                attempts=$((attempts + 1))
-            done
-            has_global_ipv4 || \
-                fail "NetworkManager has not obtained IPv4. Check the live network connection and retry."
-        else
-            # The live desktop keeps wired networking on ifupdown-ng/dhcpcd.
-            # Retry it only when no connection exists.
-            rc-service networking restart >/dev/null 2>&1 || \
-                rc-service networking start >/dev/null 2>&1 || true
-            while [ "$attempts" -lt 8 ] && ! has_global_ipv4; do
-                sleep 1
-                attempts=$((attempts + 1))
-            done
-            has_global_ipv4 || \
-                fail "No active IPv4 connection. Check wired networking/DHCP and retry."
-        fi
+        rc-update add networkmanager default >/dev/null 2>&1 || true
+        rc-service dbus start >/dev/null 2>&1 || true
+        rc-service networkmanager restart >/dev/null 2>&1 || \
+            rc-service networkmanager start >/dev/null 2>&1 || true
+        while [ "$attempts" -lt 15 ] && ! has_global_ipv4; do
+            sleep 1
+            attempts=$((attempts + 1))
+        done
+        has_global_ipv4 || \
+            fail "NetworkManager has not obtained IPv4. Check Ethernet or Wi-Fi settings and retry."
     fi
     apk update --no-progress || fail "Could not refresh Alpine repositories; check Internet access and DNS."
     # Intentional word splitting: these are fixed, reviewed APK package IDs.
@@ -333,32 +320,22 @@ run_advanced_setup() {
 
 configure_live_network() {
     require_root
+    command -v rc-service >/dev/null 2>&1 || \
+        fail "OpenRC service management is unavailable"
+    rc-update add dbus default >/dev/null 2>&1 || true
+    rc-update add networkmanager default >/dev/null 2>&1 || \
+        fail "could not enable NetworkManager for the live session"
+    rc-service dbus start >/dev/null 2>&1 || \
+        fail "could not start the system D-Bus service"
+    rc-service networkmanager start >/dev/null 2>&1 || \
+        rc-service networkmanager restart >/dev/null 2>&1 || \
+        fail "could not start NetworkManager"
+
     if has_global_ipv4; then
-        message "The live system already has an IPv4 connection."
-        return 0
-    fi
-
-    if [ -L /etc/runlevels/default/networkmanager ]; then
-        network_service=networkmanager
-        wait_seconds=15
-        rc-service "$network_service" restart >/dev/null 2>&1 || \
-            rc-service "$network_service" start >/dev/null 2>&1 || true
+        message "NetworkManager is running and the live system has an IPv4 connection."
     else
-        network_service=networking
-        wait_seconds=8
-        rc-update add "$network_service" default >/dev/null 2>&1 || true
-        rc-service "$network_service" restart >/dev/null 2>&1 || \
-            rc-service "$network_service" start >/dev/null 2>&1 || true
+        message "NetworkManager is running. Use nmtui to connect to Ethernet or Wi-Fi."
     fi
-
-    attempts=0
-    while [ "$attempts" -lt "$wait_seconds" ] && ! has_global_ipv4; do
-        sleep 1
-        attempts=$((attempts + 1))
-    done
-    has_global_ipv4 || \
-        fail "No active IPv4 connection. Check the wired adapter, DHCP, and network settings, then retry."
-    message "The live system obtained an IPv4 connection."
 }
 
 read_install_config() {
@@ -689,7 +666,7 @@ EOF
     home_setup_link=/etc/runlevels/default/c-os-home
     ln -snf /etc/init.d/c-os-home "$home_setup_link"
 
-    for group in wheel seat video audio input; do
+    for group in wheel seat video audio input plugdev; do
         addgroup "$install_user" "$group" >/dev/null 2>&1 || {
             [ "$group" != wheel ] && [ "$group" != seat ] || \
                 fail "could not add the first account to the $group group"
@@ -730,8 +707,8 @@ user = "greetd"
 EOF
     chmod 0644 /etc/greetd/config.toml
 
-    # The installed system uses NetworkManager, seatd, and greetd. Wired DHCP
-    # and the serial-only status service remain live-image responsibilities.
+    # NetworkManager, seatd, and greetd are enabled on the installed system.
+    # The DHCP serial-status helper is live-image-only.
     rm -f /etc/network/interfaces
     rm -f \
         /etc/runlevels/default/networking \
@@ -747,6 +724,7 @@ EOF
     cat > /etc/doas.conf <<'EOF'
 permit nopass :wheel cmd /sbin/reboot
 permit nopass :wheel cmd /sbin/poweroff
+permit nopass :wheel cmd /usr/bin/nmtui
 permit persist :wheel
 EOF
     chmod 0600 /etc/doas.conf
@@ -790,6 +768,7 @@ EOF
         /etc/runlevels/default/networkmanager \
         /etc/runlevels/default/seatd \
         /etc/runlevels/default/greetd \
+        /usr/share/applications/zenos-network.desktop \
         /usr/bin/lde-shell \
         /usr/bin/lde-preview \
         /usr/bin/lde-settings \
@@ -859,7 +838,7 @@ install_system() {
     message "Installing Alpine Linux and LDE on $install_disk. The selected disk will be erased."
 
     set +e
-    ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"
+    ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys -k lts "$install_disk"
     install_status=$?
     set -e
     restore_live_state
@@ -978,7 +957,7 @@ install_dualboot_system() {
 
     message "Installing Alpine Linux and LDE into the selected root partition without changing the partition table..."
     set +e
-    setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"
+    setup-disk -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"
     install_status=$?
     set -e
     [ "$install_status" -eq 0 ] || \
@@ -997,8 +976,8 @@ install_dualboot_system() {
         *[!A-Za-z0-9:-]*|:*|*:) \
             fail "could not read valid filesystem UUIDs (root='$root_uuid', EFI='$esp_uuid')" ;;
     esac
-    [ -s "$DUALBOOT_ROOT_MOUNT/boot/vmlinuz-virt" ] && \
-        [ -s "$DUALBOOT_ROOT_MOUNT/boot/initramfs-virt" ] || \
+    [ -s "$DUALBOOT_ROOT_MOUNT/boot/vmlinuz-lts" ] && \
+        [ -s "$DUALBOOT_ROOT_MOUNT/boot/initramfs-lts" ] || \
         fail "the installed Linux kernel or initramfs is missing"
 
     mount -t vfat -o rw,nosuid,nodev,noexec \
@@ -1055,7 +1034,7 @@ EOF
     mount --bind /sys "$DUALBOOT_SYS_BIND" || fail "could not prepare /sys for the GRUB configuration"
     chroot "$DUALBOOT_ROOT_MOUNT" /usr/sbin/grub-mkconfig -o /boot/grub/grub.cfg || \
         fail "could not generate the ZenOS and Windows GRUB menu"
-    grep -Fq 'vmlinuz-virt' "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
+    grep -Fq 'vmlinuz-lts' "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
         fail "the generated GRUB menu does not contain the ZenOS Linux kernel"
     grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
         "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \

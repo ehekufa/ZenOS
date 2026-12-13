@@ -61,6 +61,8 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("PRETTY_NAME=\"ZenOS Linux", TEST_INSTALLER)
         self.assertIn("GRUB_DISTRIBUTOR=\"ZenOS\"", TEST_INSTALLER)
         self.assertIn("missing_zenos_grub_menuentry", TEST_INSTALLER)
+        self.assertIn("vmlinuz-lts", TEST_INSTALLER)
+        self.assertIn("after networkmanager c-os-network-status", TEST_OPENRC)
 
     def test_test_manifest_avoids_downloading_the_full_desktop(self):
         manifest = (

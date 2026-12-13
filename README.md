@@ -6,15 +6,15 @@ LDE берётся из upstream-репозитория [ehekufa/LDE](https://gi
 
 **Срок поддержки:** поддержка 32-разрядных выпусков ZenOS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO собирается только для x86_64.
 
-Цель проекта — компактный загрузочный ISO размером не более **300 000 000 байт**. Целевой предел установленной базовой ОС — **1 ГБ**, не считая пользовательских Flatpak-приложений, их runtimes и игр. Сборка проверяет разрешённое APK-дерево установленной базы и добавляет 64-МБ запас для LDE overlay и файловой системы; это оценка, а не замер полностью установленной корневой системы в VM. Система экспериментальная: CI-сборка и QEMU smoke-тесты не заменяют ручную проверку рабочего стола и реального установленного сеанса.
+Рабочий приоритет — поддержка обычного железа: ISO теперь собирается с Linux LTS, полным набором Alpine firmware и NetworkManager для Ethernet/Wi-Fi. Временный CI-потолок первой сборки установлен на **1 000 000 000 байт для ISO** и **2 ГБ для оценки базовой ОС**. Это защитные значения, а не результат замера: окончательные пределы будут выставлены по успешной сборке и измеренному размеру. Оценка ОС считает распакованное APK-дерево и добавляет 64-МБ запас, но не заменяет замер установленного root-раздела в VM. Система остаётся экспериментальной; QEMU и CI не заменяют проверку реального оборудования.
 
 ## Что входит в образ и устанавливается на диск
 
-- Live ISO содержит Alpine Linux, готовое ядро `linux-virt`, Sway, LDE, PyWayland с wlroots layer-shell binding, Zenity и инструменты ZenOS. Панель LDE запускается сразу; Интернет для старта рабочего стола не нужен.
+- Live ISO содержит Alpine Linux, готовое универсальное ядро `linux-lts`, полный набор firmware Alpine, драйверы Mesa, NetworkManager, Wi-Fi инструменты, Sway, LDE, PyWayland с wlroots layer-shell binding и установщик. Рабочий стол запускается без Интернета; Ethernet и Wi-Fi настраиваются через сетевую кнопку LDE или `nmtui`.
 - Из меню приложений LDE доступен **Install ZenOS to disk**. Установщик проверяет сеть и доступность APK-пакетов до записи. Можно выбрать прежний full-disk режим (стирает целиком выбранный диск) или отдельный UEFI dual-boot режим для заранее выделенного Linux-раздела; режимы используют разные root-helper пути.
-- Установленная система включает LDE, Sway, greetd с текстовым экраном входа `agreety`, NetworkManager, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. После входа greetd запускает пользовательский Wayland-сеанс Sway с LDE. Браузеры, Steam/OBS, Flatpak runtimes и игры не предустанавливаются.
-- Для установки на диск и загрузки дополнительных программ нужен Интернет. Live-сеть использует DHCP для `eth0`; в установленной системе сетью управляет NetworkManager. Для установки рекомендуется диск от **12 ГБ**.
-- Ядро `linux-virt` ориентировано на виртуальные машины и может не содержать драйверов для некоторых физических Wi-Fi-адаптеров и GPU. Mesa llvmpipe и Pixman обеспечивают программный fallback, но не обещают аппаратное ускорение.
+- Установленная система включает Linux LTS, полный набор Alpine firmware, основные Mesa Vulkan-драйверы, NetworkManager/Wi-Fi, LDE, Sway, greetd с экраном входа `agreety`, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. После входа greetd запускает пользовательский Wayland-сеанс Sway с LDE. Браузеры, Steam/OBS, Flatpak runtimes и игры не предустанавливаются.
+- Для установки на диск и загрузки дополнительных программ нужен Интернет. NetworkManager управляет Ethernet и Wi-Fi как в live-системе, так и после установки; сетевую конфигурацию открывает кнопка сети на панели LDE. Для установки рекомендуется диск от **12 ГБ**.
+- Ядро `linux-lts` и полный набор Alpine firmware покрывают существенно больше типичных Wi-Fi-адаптеров, накопителей и GPU. Доступность аппаратного ускорения всё равно зависит от конкретного устройства; proprietary NVIDIA-драйвер не входит в базовый образ.
 
 ### Установка рядом с Windows
 
@@ -33,7 +33,7 @@ GitHub Actions в `.github/workflows/build-iso.yml` выполняет Linux-с�
 1. запускает helper-тесты и проверяет синтаксис shell/Python;
 2. проверяет разрешение пакетов live- и установленной систем из общего `tools/alpine/c-os-packages.sh`;
 3. генерирует wlroots layer-shell и stable xdg-shell bindings для PyWayland из core Wayland XML и закреплённых protocol inputs;
-4. собирает Alpine ISO с готовым `linux-virt` APK и проверяет размер — не более **300 000 000 байт**;
+4. собирает Alpine ISO с готовым ядром `linux-lts` и полным набором firmware, проверяя предел **1 000 000 000 байт**;
 5. загружает live ISO в QEMU, проверяет Linux init, DHCP IPv4 и маркер готовности LDE, сохраняет скриншот и serial log;
 6. запускает отдельную UEFI QEMU-установку на disposable GPT-диске: проверяет неизменность таблицы разделов, sentinel-файла Windows на ESP, существующего fallback-файла, GRUB-меню и отдельной UEFI-записи ZenOS;
 7. публикует ISO как Actions artifact только после успешных проверок.
@@ -52,10 +52,10 @@ make lde-test PYTHON=/path/to/python-with-pillow
 make alpine-iso
 ```
 
-`make lde-test` запускает регрессионные тесты vendored LDE и проверки её целостности; Python должен иметь установленный Pillow. Этот дополнительный пакет нужен только для тестов — сборка ISO устанавливает Alpine `py3-pillow` отдельно. Параметры по умолчанию: `ALPINE_VERSION=3.25`, `ALPINE_BRANCH=3.25-stable`, `ISO_MAX_BYTES=300000000`. GitHub Actions кэширует APK-пакеты и промежуточные секции Alpine `mkimage`.
+`make lde-test` запускает регрессионные тесты vendored LDE и проверки её целостности; Python должен иметь установленный Pillow. Этот дополнительный пакет нужен только для тестов — сборка ISO устанавливает Alpine `py3-pillow` отдельно. Параметры по умолчанию: `ALPINE_VERSION=3.25`, `ALPINE_BRANCH=3.25-stable`, `ISO_MAX_BYTES=1000000000`, `C_OS_BASE_MAX_BYTES=2000000000`. GitHub Actions кэширует APK-пакеты и промежуточные секции Alpine `mkimage`.
 
 ```sh
-make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=300000000
+make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=1000000000 C_OS_BASE_MAX_BYTES=2000000000
 ```
 
 При сборке через Docker ISO появляется в `build/alpine-zenos-3.25/out/zenos-alpine.iso`. Для локального QEMU smoke-теста нужны `qemu-system-x86_64` и доступный VNC display:
@@ -73,7 +73,7 @@ python3 tools/alpine/qemu_smoke.py \
 
 ## Приложения
 
-В LDE есть собственный магазин приложений, который устанавливает APK через `apk` и `doas`. В live-сеансе также доступен ZenOS App Center с дополнительными пакетами и firmware; его выбрали в меню LDE. Основные приложения на диск устанавливаются вместе с системой, дополнительные — только по запросу из Alpine repositories.
+В LDE есть собственный магазин приложений, который устанавливает APK через `apk` и `doas`. В live-сеансе также доступен ZenOS App Center с дополнительными приложениями и инструментами диагностики; базовые Wi-Fi firmware и основные Mesa Vulkan-драйверы уже включены. Основные приложения на диск устанавливаются вместе с системой, дополнительные — только по запросу из Alpine repositories.
 
 | Назначение | Базовый набор установленной системы | Дополнительные варианты |
 |---|---|---|
@@ -81,7 +81,7 @@ python3 tools/alpine/qemu_smoke.py \
 | Файлы и текст | Thunar, Mousepad, Xarchiver | Другие пакеты Alpine через LDE Store |
 | Чаты | — | Profanity, Irssi, Dino, Nheko, Mumble, WeeChat |
 | Видео | — | mpv, wf-recorder, OBS Studio |
-| Графика | Mesa Gallium и llvmpipe | Vulkan ICD и firmware по выбору |
+| Графика | Mesa Gallium, Vulkan и llvmpipe | Vulkan diagnostic tools |
 
 Доступность и размер зависят от Alpine repositories и оборудования. Дополнительные пакеты не включаются в ISO до проверки размера.
 

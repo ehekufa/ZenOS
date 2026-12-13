@@ -3,15 +3,15 @@
 
 ALPINE_VERSION ?= 3.25
 ALPINE_BRANCH ?= $(ALPINE_VERSION)-stable
-ISO_MAX_BYTES ?= 300000000
-C_OS_BASE_MAX_BYTES ?= 1000000000
+ISO_MAX_BYTES ?= 1000000000
+C_OS_BASE_MAX_BYTES ?= 2000000000
 PYTHON ?= python3
 
 .PHONY: help alpine-test lde-test test alpine-iso
 
 help:
 	@printf '%s\n' \
-	  'ZenOS Linux — Alpine x86_64' \
+	  'ZenOS Linux — Alpine x86_64 desktop' \
 	  '  make alpine-test  Run ZenOS Alpine helper tests and syntax checks' \
 	  '  make lde-test     Run the vendored LDE tests (requires Pillow)' \
 	  '  make test         Run both helper and LDE regression suites' \

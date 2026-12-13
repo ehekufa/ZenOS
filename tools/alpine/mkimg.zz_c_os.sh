@@ -1,10 +1,9 @@
 # Custom Alpine mkimage profile for the ZenOS live system.
 profile_c_os() {
 	profile_base
-	# Use Alpine's prebuilt virt kernel to keep the ISO build free of
-	# per-run kernel compilation. This favors VM/virtio devices and software
-	# rendering over bundled Wi-Fi and physical GPU modules.
-	kernel_flavors="virt"
+	# Use Alpine's prebuilt LTS kernel for broad PC hardware support without
+	# compiling a kernel in CI. Include firmware in the boot modloop below.
+	kernel_flavors="lts"
 	title="ZenOS Linux"
 	desc="ZenOS Linux x86_64 live desktop on Alpine with LDE and a graphical installer."
 	profile_abbrev="zenos"
@@ -27,12 +26,8 @@ profile_c_os() {
 	# last so a normal screen remains the primary console on real hardware.
 	kernel_cmdline="console=ttyS0,115200n8 console=tty0 loglevel=7"
 
-	# Keep the boot repository compact: ship the LDE runtime and lightweight
-	# desktop stack, but no browsers, office suites, optional Vulkan ICDs, or
-	# full linux-firmware bundle. Mesa includes llvmpipe; hardware acceleration
-	# still depends on a kernel flavor with matching physical-device drivers.
-	# Keep the real ifupdown-ng/DHCP stack; network-extras pulls vlan, which
-	# conflicts with Alpine's ifupdown-ng provider.
+	# Ship a hardware-ready desktop baseline. Larger firmware and LTS modules
+	# are deliberate; optional apps stay out of the live boot repository.
 }
 
 # The base mkimage cache keys apkovl only by the generator script itself, but
@@ -55,14 +50,12 @@ section_apkovl() {
 	build_section apkovl "$hostname" "$_inputs_hash"
 }
 
-# Avoid the full linux-firmware meta-package, which contains firmware for many
-# unrelated devices and defeats the 300 MB ISO budget. linux-firmware-none
-# satisfies linux-firmware-any; physical devices may also need a kernel flavor
-# with a matching driver, not just a firmware package.
+# Include Alpine's full split firmware set in the LTS module loop so common
+# Wi-Fi, GPU, and other devices work from the live ISO without a firmware download.
 section_kernels() {
 	local _f _a _pkgs _id
 	for _f in $kernel_flavors; do
-		_pkgs="linux-$_f linux-firmware-none $modloop_addons"
+		_pkgs="linux-$_f linux-firmware wireless-regdb $modloop_addons"
 		for _a in $kernel_addons; do
 			_pkgs="$_pkgs $_a-$_f"
 		done

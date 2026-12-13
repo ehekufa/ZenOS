@@ -32,7 +32,7 @@ choose_action() {
             20 82 8 \
             install "Open the graphical ZenOS disk installer" \
             apps "Open the ZenOS App Center" \
-            network "Configure wired networking" \
+            network "Configure Ethernet or Wi-Fi" \
             setup "Advanced Alpine setup (text)" \
             shell "Return to the shell" 2>"$1"
         return $?
@@ -41,7 +41,7 @@ choose_action() {
     printf '\nZenOS Launcher\n'
     printf '  1) Open the graphical ZenOS disk installer\n'
     printf '  2) Open the ZenOS App Center\n'
-    printf '  3) Configure wired networking\n'
+    printf '  3) Configure Ethernet or Wi-Fi\n'
     printf '  4) Advanced Alpine setup (text)\n'
     printf '  0) Return to the shell\n'
     printf 'Choose: '
@@ -260,29 +260,36 @@ current_ipv4_addresses() {
 }
 
 configure_network() {
-    addresses=$(current_ipv4_addresses || true)
-    if [ -n "$addresses" ]; then
-        show_message "$(printf 'Проводная сеть уже получила IPv4-адрес:\n%s\n\nПерезапуск не требуется.' "$addresses")"
-        return 0
+    if ! command -v nmtui >/dev/null 2>&1; then
+        show_message "NetworkManager's text interface is missing. Reboot from a current ZenOS ISO."
+        return 1
     fi
 
     if is_root; then
         "$ROOT_HELPER" --configure-network || {
-            show_message "Не удалось получить IPv4-адрес. Проверьте сетевой адаптер, DHCP и настройки NAT."
+            show_message "Не удалось запустить NetworkManager. Проверьте компоненты live-сети."
+            return 1
+        }
+        nmtui || {
+            show_message "Не удалось открыть настройки сети."
             return 1
         }
     else
         doas "$ROOT_HELPER" --configure-network || {
-            show_message "Не удалось получить IPv4-адрес. Проверьте сетевой адаптер, DHCP и настройки NAT."
+            show_message "Не удалось запустить NetworkManager. Проверьте компоненты live-сети."
+            return 1
+        }
+        doas nmtui || {
+            show_message "Не удалось открыть настройки сети."
             return 1
         }
     fi
 
     addresses=$(current_ipv4_addresses || true)
     if [ -n "$addresses" ]; then
-        show_message "$(printf 'Проводная сеть получила IPv4-адрес:\n%s\n\nWi-Fi может потребовать драйвер и firmware для конкретного устройства.' "$addresses")"
+        show_message "$(printf 'Сетевые настройки завершены. Активные IPv4-адреса:\n%s' "$addresses")"
     else
-        show_message "Сетевой помощник завершился, но IPv4-адрес не появился. Проверьте адаптер и DHCP."
+        show_message "IPv4-адрес пока не получен. Проверьте пароль Wi-Fi, DHCP или Ethernet и повторите подключение."
         return 1
     fi
 }

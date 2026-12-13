@@ -4,8 +4,8 @@ set -eu
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 ALPINE_BRANCH=${ALPINE_BRANCH:-${ALPINE_VERSION}-stable}
-ISO_MAX_BYTES=${ISO_MAX_BYTES:-300000000}
-C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-1000000000}
+ISO_MAX_BYTES=${ISO_MAX_BYTES:-1000000000}
+C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-2000000000}
 BUILD_ROOT=${C_OS_ALPINE_BUILD_ROOT:-$ROOT_DIR/build/alpine-zenos-$ALPINE_VERSION}
 export ALPINE_VERSION
 APORTS_DIR=$BUILD_ROOT/aports
@@ -206,7 +206,7 @@ for cached_apkovl in "$WORK_DIR"/apkovl_zenos_*; do
     rm -rf "$cached_apkovl"
 done
 
-echo "Using Alpine's prebuilt linux-virt kernel; no kernel compilation is performed."
+echo "Using Alpine's prebuilt linux-lts kernel with full firmware; no kernel compilation is performed."
 
 (
     cd "$ROOT_DIR"
@@ -242,7 +242,12 @@ verify_apkovl() {
         echo "error: $verify_label does not contain the current LDE session helper" >&2
         return 1
     fi
-    for verify_package in dbus foot seatd sway zenity; do
+    if ! tar -tzf "$verify_archive" | \
+        grep -Fxq './usr/share/applications/zenos-network.desktop'; then
+        echo "error: $verify_label is missing the Ethernet/Wi-Fi settings launcher" >&2
+        return 1
+    fi
+    for verify_package in dbus foot seatd sway zenity networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi wpa_supplicant wireless-regdb; do
         if ! tar -xOzf "$verify_archive" ./etc/apk/world | \
             grep -Fxq "$verify_package"; then
             echo "error: $verify_label world list does not install $verify_package" >&2

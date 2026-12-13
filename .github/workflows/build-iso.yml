@@ -1,4 +1,4 @@
-name: Build ZenOS Linux (Alpine x86_64)
+name: Build ZenOS Linux (hardware-ready x86_64)
 
 on:
   push:
@@ -30,7 +30,7 @@ concurrency:
 jobs:
   build-linux-iso:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
-    name: Build Alpine Linux x86_64 ISO
+    name: Build ZenOS Linux x86_64 ISO
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -63,7 +63,7 @@ jobs:
       - name: Run vendored LDE regression tests
         run: make lde-test PYTHON="$RUNNER_TEMP/lde-test-venv/bin/python"
 
-      - name: Build Alpine-based ZenOS image (300 MB ISO / 1 GB base estimate)
+      - name: Build hardware-ready ZenOS image (provisional 1 GB ISO / 2 GB base caps)
         id: build_alpine
         timeout-minutes: 20
         shell: bash
@@ -71,7 +71,7 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/alpine-build.log"
           started=$SECONDS
-          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable C_OS_BASE_MAX_BYTES=1000000000 2>&1 | tee "$log"; then
+          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=1000000000 C_OS_BASE_MAX_BYTES=2000000000 2>&1 | tee "$log"; then
             elapsed=$((SECONDS - started))
             echo "::notice title=Alpine ISO build duration::${elapsed}s for make alpine-iso"
             :
@@ -110,7 +110,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Report ISO size and re-check ZenOS size budgets
+      - name: Report hardware-ready ISO size and re-check ZenOS size budgets
         id: size_check
         shell: bash
         run: |
@@ -120,7 +120,7 @@ jobs:
             exit 1
           fi
           base_bytes=$(printf '%s\n' "$base_line" | sed -E 's/.*= ([0-9]+) bytes \(limit .*/\1/')
-          base_limit=1000000000
+          base_limit=2000000000
           if [[ ! "$base_bytes" =~ ^[0-9]+$ ]]; then
             echo "::error title=Invalid ZenOS base measurement::$base_line"
             exit 1
@@ -132,11 +132,11 @@ jobs:
           fi
           iso=build/alpine-zenos-3.25/out/zenos-alpine.iso
           bytes=$(stat --printf='%s' "$iso")
-          limit=300000000
-          printf 'Alpine ISO: %s bytes (limit %s bytes).\n' "$bytes" "$limit"
-          echo "::notice title=Alpine ISO size::$bytes bytes; limit $limit bytes"
+          limit=1000000000
+          printf 'ZenOS ISO: %s bytes (limit %s bytes).\n' "$bytes" "$limit"
+          echo "::notice title=ZenOS ISO size::$bytes bytes; limit $limit bytes"
           if (( bytes > limit )); then
-            echo "::error title=Alpine ISO exceeds size limit::$bytes > $limit bytes"
+            echo "::error title=ZenOS ISO exceeds size limit::$bytes > $limit bytes"
             exit 1
           fi
           {

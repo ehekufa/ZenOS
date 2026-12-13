@@ -42,7 +42,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="status-dot"></span><span data-i18n="hero.eyebrow">ALPINE LINUX 3.25 · x86_64</span></p>
         <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, без лишнего.</span><br><em data-i18n="hero.titleB">Свой путь к рабочему столу.</em></h1>
-        <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.</p>
+        <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux — экспериментальная Alpine-система с LDE на Wayland/Sway, универсальным ядром LTS и полным набором firmware. ISO загружается сразу в рабочий стол; Wi-Fi можно настроить прямо из LDE.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
           <a class="button button-quiet" href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
@@ -55,14 +55,14 @@
         <div class="profile-main">
           <div class="profile-mark"><img src="assets/zenos-mark.svg" alt="" width="50" height="50"></div>
           <p class="profile-name">ZenOS <span>Linux</span></p>
-          <p class="profile-subtitle" data-i18n="profile.subtitle">LDE включена · дополнительные приложения по выбору</p>
+          <p class="profile-subtitle" data-i18n="profile.subtitle">Linux LTS · full firmware · LDE</p>
         </div>
         <div class="profile-lines">
           <div><span>01</span><b>Alpine Linux</b><small>3.25 · x86_64</small></div>
           <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">LDE · Sway · foot</small></div>
           <div><span>03</span><b>ZenOS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
         </div>
-        <div class="profile-budget"><span data-i18n="profile.budget">ЛИМИТ ISO</span><strong>300 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
+        <div class="profile-budget"><span data-i18n="profile.budget">ВРЕМЕННЫЙ ПОТОЛОК ISO</span><strong>1 000 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
       </div>
     </section>
 
@@ -70,7 +70,7 @@
       <div><span class="fact-icon">01</span><strong>x86_64</strong><small data-i18n="facts.arch">архитектура</small></div>
       <div><span class="fact-icon">02</span><strong>Wayland</strong><small data-i18n="facts.session">сеанс LDE / Sway</small></div>
       <div><span class="fact-icon">03</span><strong>apk</strong><small data-i18n="facts.packages">пакеты Alpine</small></div>
-      <div><span class="fact-icon">04</span><strong>≤ 300 MB</strong><small data-i18n="facts.iso">жёсткий предел ISO</small></div>
+      <div><span class="fact-icon">04</span><strong>Linux LTS</strong><small data-i18n="facts.iso">ядро и полный firmware</small></div>
     </section>
 
     <section class="section wrap" id="system" aria-labelledby="systemTitle">
@@ -106,17 +106,17 @@
     <section class="section wrap runtime-section" aria-labelledby="runtimeTitle">
       <div class="section-heading">
         <p class="eyebrow" data-i18n="runtime.eyebrow">СЕТЬ И ГРАФИКА</p>
-        <h2 id="runtimeTitle" data-i18n="runtime.title">Запасной путь,<br><em>если железо капризничает.</em></h2>
+        <h2 id="runtimeTitle" data-i18n="runtime.title">Для обычного железа — с запасным режимом.</h2>
       </div>
       <div class="runtime-grid">
-        <article class="runtime-card"><span class="runtime-tag">NETWORK</span><h3 data-i18n="runtime.network">Проводная сеть</h3><p data-i18n="runtime.networkCopy">Live overlay запрашивает DHCP для eth0. Для Wi-Fi могут понадобиться инструменты и firmware именно твоего адаптера.</p></article>
+        <article class="runtime-card"><span class="runtime-tag">NETWORK</span><h3 data-i18n="runtime.network">Ethernet и Wi-Fi</h3><p data-i18n="runtime.networkCopy">NetworkManager управляет Ethernet и Wi-Fi в live-системе и после установки. Кнопка сети на панели LDE открывает nmtui.</p></article>
         <article class="runtime-card"><span class="runtime-tag">MESA / PIXMAN</span><h3 data-i18n="runtime.graphics">Software-renderer fallback</h3><p data-i18n="runtime.graphicsCopy">Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.</p></article>
       </div>
     </section>
 
     <section class="checks-section" id="checks" aria-labelledby="checksTitle">
       <div class="wrap checks-content">
-        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Workflow собирает Alpine ISO, проверяет предел 300 000 000 байт, DHCP и запуск LDE control-сокета в QEMU. Внешний Интернет и реальная GPU требуют отдельных проверок.</p></div>
+        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">CI собирает ISO с ядром LTS и полным набором firmware, проверяет временный потолок 1 000 000 000 байт, DHCP, запуск LDE и установку в QEMU. Реальное оборудование требует отдельной проверки.</p></div>
         <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
       </div>
     </section>

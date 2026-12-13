@@ -114,9 +114,7 @@ main() {
             internet "Web and email" \
             messaging "Messengers and chat" \
             video "Video and streaming" \
-            opengl "OpenGL renderer" \
-            graphics "Vulkan and GPU firmware" \
-            wifi "Wi-Fi tools and firmware" \
+            graphics "Vulkan diagnostics" \
             quit "Close" 2>"$tmp_dir/category"; then
             return 0
         fi
@@ -148,43 +146,10 @@ main() {
                     wf-recorder "wf-recorder — lightweight Wayland screen recorder" off || continue
                 install_selected
                 ;;
-            opengl)
-                choose_packages "OpenGL renderer" \
-                    "Select Mesa packages. Gallium includes llvmpipe software rendering; hardware performance depends on the GPU and firmware." \
-                    mesa-dri-gallium "Mesa Gallium drivers (Intel/AMD/Nouveau and llvmpipe)" off \
-                    mesa-egl "Mesa EGL" off \
-                    mesa-gl "OpenGL compatibility libraries" off \
-                    mesa-gles "OpenGL ES libraries" off \
-                    mesa-gbm "Generic Buffer Management for Wayland" off || continue
-                install_selected
-                ;;
             graphics)
-                choose_packages "Vulkan and GPU firmware" \
-                    "Select packages matching your hardware. Firmware and vendor support vary by GPU; Nouveau is the open-source NVIDIA driver." \
-                    mesa-vulkan-ati "AMD Vulkan driver (RADV)" off \
-                    mesa-vulkan-intel "Intel Vulkan driver" off \
-                    mesa-vulkan-nouveau "Nouveau Vulkan driver" off \
-                    mesa-vulkan-virtio "Virtio Vulkan driver" off \
-                    mesa-vulkan-swrast "Software Vulkan (lavapipe)" off \
-                    vulkan-loader "Vulkan loader" off \
-                    vulkan-tools "Vulkan diagnostic tools" off \
-                    linux-firmware-amdgpu "AMD GPU firmware" off \
-                    linux-firmware-intel "Intel GPU firmware" off \
-                    linux-firmware-nvidia "NVIDIA GPU firmware" off || continue
-                install_selected
-                ;;
-            wifi)
-                choose_packages "Wi-Fi tools and firmware" \
-                    "Select your adapter's firmware. A wired connection is the safest way to bootstrap downloads." \
-                    iw "Wireless interface tools" off \
-                    wpa_supplicant "WPA/WPA2 network authentication" off \
-                    linux-firmware-intel "Intel Wi-Fi/GPU firmware" off \
-                    linux-firmware-realtek "Realtek firmware" off \
-                    linux-firmware-brcm "Broadcom firmware" off \
-                    linux-firmware-ath10k "Qualcomm Atheros ath10k firmware" off \
-                    linux-firmware-ath11k "Qualcomm Atheros ath11k firmware" off \
-                    linux-firmware-ath12k "Qualcomm Atheros ath12k firmware" off \
-                    linux-firmware-mediatek "MediaTek firmware" off || continue
+                choose_packages "Vulkan diagnostics" \
+                    "ZenOS includes Mesa Vulkan drivers and firmware for common hardware; install vulkan-tools for diagnostics." \
+                    vulkan-tools "Vulkan tools (vulkaninfo, vkcube)" off || continue
                 install_selected
                 ;;
             quit)

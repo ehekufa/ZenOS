@@ -17,7 +17,6 @@ rc_add() {
 mkdir -p \
     "$tmp/etc/apk" \
     "$tmp/etc/default" \
-    "$tmp/etc/network" \
     "$tmp/etc/sway" \
     "$tmp/etc/xdg/xdg-desktop-portal" \
     "$tmp/etc/init.d" \
@@ -56,14 +55,7 @@ if [ -n "${PACKAGER_PUBKEY:-}" ] && [ -f "$PACKAGER_PUBKEY" ]; then
         "$tmp/etc/apk/keys/$(basename "$PACKAGER_PUBKEY")"
 fi
 
-cat > "$tmp/etc/network/interfaces" <<'EOF'
-auto lo
-iface lo inet loopback
-
-auto eth0
-iface eth0 inet dhcp
-EOF
-
+# NetworkManager owns wired and wireless links in both live and installed sessions.
 cat > "$tmp/etc/inittab" <<'EOF'
 # /etc/inittab
 
@@ -228,20 +220,20 @@ Categories=System;Settings;
 EOF
 
 # Emit a machine-readable DHCP result on serial when a serial console is
-# present. The QEMU smoke test uses this to verify the live network stack.
+# present. The QEMU smoke test uses this to verify NetworkManager connectivity.
 cat > "$tmp/etc/init.d/c-os-network-status" <<'EOF'
 #!/sbin/openrc-run
 description="Report ZenOS guest IPv4 status"
 
 depend() {
-    after networking
+    after networkmanager
 }
 
 start() {
     local addresses attempts
     attempts=0
     addresses=
-    while [ "$attempts" -lt 8 ]; do
+    while [ "$attempts" -lt 20 ]; do
         addresses=$(ip -o -4 addr show scope global 2>/dev/null | \
             awk '{printf "%s=%s ", $2, $4}' || true)
         [ -n "$addresses" ] && break
@@ -265,6 +257,7 @@ chmod 0755 "$tmp/etc/init.d/c-os-network-status"
 
 cat > "$tmp/etc/doas.conf" <<'EOF'
 permit nopass c-os-live cmd /usr/local/sbin/c-os-install-root
+permit nopass c-os-live cmd /usr/bin/nmtui
 permit nopass c-os-live cmd /sbin/apk
 permit nopass c-os-live cmd /sbin/reboot
 permit nopass c-os-live cmd /sbin/poweroff
@@ -272,15 +265,28 @@ permit persist :wheel
 EOF
 chmod 0600 "$tmp/etc/doas.conf"
 
-# Match Alpine's standard live-boot service setup and bring up wired DHCP as
-# soon as the base system reaches its default runlevel.
+cat > "$tmp/usr/share/applications/zenos-network.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Сетевые подключения
+Name[en]=Network Connections
+Comment=Настроить Ethernet и Wi-Fi
+Comment[en]=Configure Ethernet and Wi-Fi connections
+Exec=foot -e doas nmtui
+Icon=network-wireless
+Terminal=false
+Categories=Network;Settings;
+EOF
+
+# NetworkManager handles Ethernet and Wi-Fi from the first live boot.
 for service in devfs dmesg mdev hwdrivers modloop; do
     rc_add "$service" sysinit
 done
 for service in hwclock modules sysctl hostname bootmisc syslog; do
     rc_add "$service" boot
 done
-rc_add networking default
+rc_add dbus default
+rc_add networkmanager default
 rc_add c-os-network-status default
 for service in mount-ro killprocs savecache; do
     rc_add "$service" shutdown

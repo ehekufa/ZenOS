@@ -121,7 +121,7 @@ grep -Fq 'NAME="ZenOS"' "$ROOT_MOUNT/etc/os-release" || fail_test missing_zenos_
 grep -Fq 'PRETTY_NAME="ZenOS Linux' "$ROOT_MOUNT/etc/os-release" || fail_test wrong_zenos_pretty_name
 grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"' "$ROOT_MOUNT/etc/default/grub" || fail_test wrong_zenos_grub_branding
 grep -Fq 'ZenOS' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_zenos_grub_menuentry
-grep -Fq 'vmlinuz-virt' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_linux_menuentry
+grep -Fq 'vmlinuz-lts' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_linux_menuentry
 grep -Fq "menuentry 'Windows Boot Manager'" "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_windows_menuentry
 grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
     "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_windows_chainloader
@@ -143,7 +143,7 @@ TEST_OPENRC = r'''#!/sbin/openrc-run
 description="Run the disposable ZenOS dual-boot QEMU integration test"
 
 depend() {
-    after networking c-os-network-status
+    after networkmanager c-os-network-status
 }
 
 start() {
@@ -479,7 +479,7 @@ def inspect_installed_test_disk(
             privileged_command([shutil.which("cat") or "cat", str(grub_cfg)])
         ).stdout
         for expected in (
-            "vmlinuz-virt",
+            "vmlinuz-lts",
             "Windows Boot Manager",
             "chainloader /EFI/Microsoft/Boot/bootmgfw.efi",
         ):

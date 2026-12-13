@@ -61,9 +61,14 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         for package in (
             "alpine-conf",
             "blkid",
-            "dhcpcd",
-            "ifupdown-ng",
             "iproute2-minimal",
+            "networkmanager",
+            "networkmanager-openrc",
+            "networkmanager-cli",
+            "networkmanager-tui",
+            "networkmanager-wifi",
+            "wpa_supplicant",
+            "wireless-regdb",
             "zenity",
             "foot",
             "sway",
@@ -101,8 +106,15 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             overlay,
         )
         live_packages = package_set("C_OS_LIVE_PACKAGES")
-        for package in ("dbus", "foot", "seatd", "sway", "zenity"):
+        for package in (
+            "dbus", "foot", "seatd", "sway", "zenity", "networkmanager",
+            "networkmanager-openrc", "networkmanager-tui", "networkmanager-wifi",
+            "wpa_supplicant",
+        ):
             self.assertIn(package, live_packages)
+        self.assertIn("rc_add networkmanager default", overlay)
+        self.assertIn("rc_add dbus default", overlay)
+        self.assertIn("Network Connections", overlay)
 
     def test_overlay_installs_existing_lde_and_generates_layer_shell_binding(self):
         overlay = OVERLAY.read_text()
@@ -226,7 +238,8 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn('mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition"', dualboot)
         self.assertLess(dualboot.index("ensure_efi_variables_mounted"), dualboot.index("mkfs.ext4"))
         self.assertLess(dualboot.index("efibootmgr -v"), dualboot.index("mkfs.ext4"))
-        self.assertIn('setup-disk -m sys -B none "$DUALBOOT_ROOT_MOUNT"', dualboot)
+        self.assertIn('setup-disk -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"', dualboot)
+        self.assertIn("vmlinuz-lts", dualboot)
         self.assertIn('sfdisk --dump "$install_disk"', dualboot)
         self.assertIn('blkid -p "$install_root_partition"', dualboot)
         self.assertIn('blkid -p "$install_esp_partition"', dualboot)
@@ -287,6 +300,17 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "font-dejavu",
             "sway",
             "networkmanager-openrc",
+            "networkmanager-cli",
+            "networkmanager-tui",
+            "networkmanager-wifi",
+            "wireless-regdb",
+            "iw",
+            "wpa_supplicant",
+            "linux-firmware",
+            "mesa-vulkan-ati",
+            "mesa-vulkan-intel",
+            "mesa-vulkan-nouveau",
+            "mesa-vulkan-virtio",
             "greetd",
             "greetd-openrc",
             "greetd-agreety",
@@ -307,6 +331,9 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "slurp",
         ):
             self.assertIn(package, desktop_packages)
+        self.assertIn("linux-lts", package_set("C_OS_DISK_PACKAGES"))
+        self.assertNotIn("iw", package_set("C_OS_OPTIONAL_PACKAGES"))
+        self.assertNotIn("wpa_supplicant", package_set("C_OS_OPTIONAL_PACKAGES"))
         self.assertNotIn("firefox", desktop_packages)
         self.assertIn("firefox", package_set("C_OS_OPTIONAL_PACKAGES"))
         self.assertNotIn("obs-studio", package_set("C_OS_OPTIONAL_PACKAGES"))
@@ -323,7 +350,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("$C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES", build_script)
         self.assertIn("$C_OS_DISK_PACKAGES $C_OS_DUALBOOT_PACKAGES $C_OS_OPTIONAL_PACKAGES", build_script)
         self.assertIn('add \\\n    --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES', build_script)
-        self.assertIn('C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-1000000000}', build_script)
+        self.assertIn('C_OS_BASE_MAX_BYTES=${C_OS_BASE_MAX_BYTES:-2000000000}', build_script)
         self.assertIn('alpine-base $C_OS_DESKTOP_PACKAGES', build_script)
         self.assertIn('$C_OS_DISK_PACKAGES', build_script)
         self.assertIn('measure-base-size.py', build_script)
@@ -350,7 +377,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn('GRUB_DISTRIBUTOR="ZenOS"', helper)
         self.assertIn("menu title ZenOS Linux", helper)
         self.assertIn(
-            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"',
+            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys -k lts "$install_disk"',
             install,
         )
         self.assertNotIn('ERASE_DISKS="$install_disk" setup-disk', install)
@@ -373,13 +400,16 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn(portal_config, helper)
         self.assertIn("/usr/local/sbin/c-os-sway-session", helper)
         self.assertIn("include_lbu_tree /usr/lib/lde", helper)
+        include_files = helper.split("include_lbu_files \\", 1)[1].split("\n    include_lbu_tree", 1)[0]
+        self.assertIn("/usr/share/applications/zenos-network.desktop", include_files)
+        self.assertIn("for group in wheel seat video audio input plugdev", helper)
         self.assertIn("include_lbu_tree \"$layer_protocol_dir\"", helper)
         self.assertIn("include_lbu_tree \"$xdg_shell_protocol_dir\"", helper)
         self.assertIn("/usr/local/bin/c-os-lde-session", helper)
         self.assertIn("/usr/local/sbin/c-os-user-session", helper)
         self.assertIn("/etc/sway/lde-shortcuts.conf", helper)
         self.assertIn(
-            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys "$install_disk"',
+            'ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys -k lts "$install_disk"',
             helper,
         )
         self.assertNotIn("sddm", helper)

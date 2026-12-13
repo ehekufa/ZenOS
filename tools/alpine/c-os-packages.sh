@@ -5,9 +5,11 @@
 C_OS_LIVE_PACKAGES="
 alpine-base alpine-conf ca-certificates
 
-dhcpcd ifupdown-ng iproute2-minimal blkid
+iproute2-minimal blkid iw wireless-regdb
 
 dbus dbus-openrc doas dialog zenity
+networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi
+wpa_supplicant
 foot xwayland
 mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
 mesa-vulkan-swrast vulkan-loader
@@ -15,17 +17,19 @@ seatd seatd-openrc sway swayidle swaylock
 python3 py3-cffi py3-pillow py3-wayland font-dejavu
 "
 
-# Installed desktop packages: Flatpak's isolated runtimes, partial gcompat,
-# PipeWire audio, portal backends, and screenshot/selection helpers for wlroots.
+# Installed desktop packages: Alpine's broad firmware set, usable Wi-Fi,
+# NetworkManager controls, Mesa drivers, Flatpak, PipeWire, and wlroots portals.
 C_OS_DESKTOP_PACKAGES="
 alpine-conf ca-certificates doas
 python3 py3-cffi py3-pillow py3-wayland font-dejavu
 
 dbus dbus-openrc
-networkmanager networkmanager-openrc
+networkmanager networkmanager-openrc networkmanager-cli networkmanager-tui networkmanager-wifi
+wpa_supplicant wireless-regdb iw linux-firmware
 seatd seatd-openrc sway swayidle swaylock foot xwayland
 mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
-mesa-vulkan-swrast vulkan-loader
+mesa-vulkan-swrast mesa-vulkan-ati mesa-vulkan-intel mesa-vulkan-nouveau
+mesa-vulkan-virtio vulkan-loader
 
 greetd greetd-openrc greetd-agreety pam-rundir
 thunar mousepad xarchiver
@@ -35,7 +39,7 @@ xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
 grim slurp
 "
 
-C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools"
+C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-lts syslinux grub-efi dosfstools"
 
 # Tools used only by the UEFI dual-boot path. blkid is also in the live image
 # so the GUI can identify GPT Linux and EFI System partitions without changing
@@ -45,10 +49,5 @@ C_OS_DUALBOOT_PACKAGES="blkid efibootmgr"
 C_OS_OPTIONAL_PACKAGES="
 firefox falkon netsurf thunderbird aerc
 dino nheko mumble weechat profanity irssi mpv wf-recorder
-mesa-vulkan-ati mesa-vulkan-intel mesa-vulkan-nouveau mesa-vulkan-virtio
 vulkan-tools
-linux-firmware-amdgpu linux-firmware-intel linux-firmware-nvidia
-linux-firmware-realtek linux-firmware-brcm linux-firmware-ath10k
-linux-firmware-ath11k linux-firmware-ath12k linux-firmware-mediatek
-iw wpa_supplicant
 "
