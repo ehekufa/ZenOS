@@ -26,6 +26,8 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
     def test_workflow_caches_aports_apk_packages_and_mkimage_sections(self):
         workflow = (ROOT / ".github/workflows/build-iso.yml").read_text()
 
+        self.assertIn('      - "vendor/LDE/**"', workflow)
+        self.assertIn("make lde-test PYTHON=", workflow)
         self.assertIn("build/alpine-c-os-3.25/aports", workflow)
         self.assertIn("build/alpine-c-os-3.25/apk-cache", workflow)
         self.assertIn("build/alpine-c-os-3.25/work", workflow)
@@ -33,7 +35,11 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
             "tools/alpine/c-os-installer",
             "tools/alpine/c-os-install-root",
             "tools/alpine/c-os-live-session",
-            "tools/alpine/c-os-live-kde",
+            "tools/alpine/c-os-lde-session",
+            "tools/alpine/c-os-user-session",
+            "tools/alpine/c-os-packages.sh",
+            "tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml",
+            "vendor/LDE/**",
             "tools/alpine/c-os-launcher",
         ):
             self.assertIn(image_input, workflow)

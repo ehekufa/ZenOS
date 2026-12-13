@@ -1,0 +1,43 @@
+# Shared Alpine package IDs for the live and installed C_OS systems.
+# Source from build-image.sh, mkimg.zz_c_os.sh, and c-os-install-root.
+# Keep this file to assignments only so it is safe to source in Alpine ash.
+
+C_OS_LIVE_PACKAGES="
+alpine-base alpine-conf ca-certificates
+
+dhcpcd ifupdown-ng iproute2-minimal
+
+dbus dbus-openrc doas dialog zenity
+foot xwayland
+mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
+mesa-vulkan-swrast vulkan-loader
+seatd seatd-openrc sway swayidle swaylock
+python3 py3-cffi py3-pillow py3-wayland font-dejavu
+"
+
+C_OS_DESKTOP_PACKAGES="
+alpine-conf ca-certificates doas
+python3 py3-cffi py3-pillow py3-wayland font-dejavu
+
+dbus dbus-openrc
+networkmanager networkmanager-openrc
+seatd seatd-openrc sway swayidle swaylock foot xwayland
+mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
+mesa-vulkan-swrast vulkan-loader
+
+greetd greetd-openrc greetd-agreety pam-rundir
+firefox thunar mousepad xarchiver
+"
+
+C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools"
+
+C_OS_OPTIONAL_PACKAGES="
+falkon netsurf thunderbird aerc obs-studio
+dino nheko mumble weechat profanity irssi mpv wf-recorder
+mesa-vulkan-ati mesa-vulkan-intel mesa-vulkan-nouveau mesa-vulkan-virtio
+vulkan-tools
+linux-firmware-amdgpu linux-firmware-intel linux-firmware-nvidia
+linux-firmware-realtek linux-firmware-brcm linux-firmware-ath10k
+linux-firmware-ath11k linux-firmware-ath12k linux-firmware-mediatek
+iw wpa_supplicant
+"

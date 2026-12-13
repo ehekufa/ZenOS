@@ -112,7 +112,7 @@ def main() -> int:
             try:
                 monitor = connect_monitor(process, monitor_path, qemu_log)
                 print(
-                    f"QEMU started; waiting up to {args.seconds} seconds for the graphical KDE download window.",
+                    f"QEMU started; waiting up to {args.seconds} seconds for the live LDE session.",
                     flush=True,
                 )
                 deadline = time.monotonic() + args.seconds
@@ -122,7 +122,7 @@ def main() -> int:
                     except FileNotFoundError:
                         serial = b""
                     if (
-                        b"C_OS_KDE_DOWNLOAD_SESSION_READY" in serial
+                        b"C_OS_LDE_SESSION_READY" in serial
                         or b"C_OS_GRAPHICS_MISSING=" in serial
                         or b"C_OS_GRAPHICS_ERROR=" in serial
                     ):
@@ -221,14 +221,11 @@ def main() -> int:
             f"The live session did not report its graphical bootstrap commands "
             f"within {args.seconds} seconds; see {serial_log} and {qemu_log}"
         )
-    if b"C_OS_KDE_DOWNLOAD_SESSION_READY" not in serial:
-        if b"C_OS_KDE_DOWNLOAD_SCRIPT_STARTED" in serial:
-            problem = (
-                "The KDE download UI script started, but its progress window "
-                "did not become visible"
-            )
+    if b"C_OS_LDE_SESSION_READY" not in serial:
+        if b"C_OS_LDE_SESSION_STARTED" in serial:
+            problem = "LDE started, but its Wayland control socket did not become ready"
         else:
-            problem = "The live Sway session did not start the KDE download UI"
+            problem = "The live Sway session did not start the LDE shell"
         serial_tail = " | ".join(
             line.decode("utf-8", "replace") for line in serial.splitlines()[-16:]
         )

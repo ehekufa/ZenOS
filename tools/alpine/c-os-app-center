@@ -85,7 +85,7 @@ install_selected() {
         printf '%s\n' "$local_repo" > "$repos_file"
         if run_apk --repositories-file "$repos_file" add --no-progress "$@"; then
             rm -f "$repos_file"
-            show_message "Installation complete from the boot repository. Start the applications from the Sway menu."
+            show_message "Installation complete from the boot repository. Start applications from the LDE menu."
             return 0
         fi
         rm -f "$repos_file"
@@ -96,7 +96,7 @@ install_selected() {
         return 1
     fi
     if run_apk add --no-progress "$@"; then
-        show_message "Installation complete. Start the applications from the Sway menu."
+        show_message "Installation complete. Start applications from the LDE menu."
         return 0
     fi
     show_message "Installation failed. Check repository availability and the package names."
@@ -111,7 +111,6 @@ main() {
         if ! dialog --title "C_OS App Center" \
             --menu "Choose a category. Packages are downloaded and installed with Alpine apk." \
             18 78 8 \
-            desktop "Wayland desktop components" \
             internet "Web and email" \
             messaging "Messengers and chat" \
             video "Video and streaming" \
@@ -124,19 +123,6 @@ main() {
 
         category=$(cat "$tmp_dir/category")
         case "$category" in
-            desktop)
-                choose_packages "Wayland desktop" "Select Sway components to install:" \
-                    sway "Sway Wayland compositor" off \
-                    swaybg "Sway background utility" off \
-                    swayidle "Sway idle manager" off \
-                    swaylock "Sway screen locker" off \
-                    waybar "Wayland status bar" off \
-                    wofi "Wayland application menu" off \
-                    foot "Wayland terminal" off \
-                    xwayland "X11 compatibility for Wayland" off \
-                    seatd "Seat management daemon" off || continue
-                install_selected
-                ;;
             internet)
                 choose_packages "Web and email" "Lightweight picks are marked; Falkon still uses the QtWebEngine runtime." \
                     netsurf "NetSurf — light browser (limited modern-site support)" off \

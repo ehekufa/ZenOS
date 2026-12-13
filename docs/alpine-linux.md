@@ -2,11 +2,15 @@
 
 ## Целевой образ
 
-C_OS собирается как Alpine Linux **3.25 x86_64** live ISO. Профиль `c_os` использует Alpine `mkimage.sh`, штатный Linux init и предварительно собранный Alpine kernel flavor `linux-virt`. Это убирает компиляцию ядра из CI и даёт быстрый QEMU/virtio boot, но некоторые физические Wi-Fi-адаптеры и аппаратные GPU могут не поддерживаться этим kernel flavor.
+C_OS собирается как Alpine Linux **3.25 x86_64** live ISO. Профиль `c_os` использует Alpine `mkimage.sh`, штатный Linux init и предварительно собранный kernel flavor `linux-virt`. Это убирает компиляцию ядра из CI и даёт быстрый QEMU/virtio boot, но некоторые физические Wi-Fi-адаптеры и аппаратные GPU могут не поддерживаться этим kernel flavor.
 
-Поддержка 32-разрядных выпусков C_OS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO — только 64-разрядный (`x86_64`).
+Live ISO включает существующую оболочку **LDE (Light Desktop Environment)** поверх Sway/wlroots. Источником служит vendored upstream-копия `vendor/LDE` на commit `20703e64167c3aa3d40cf9aa08f9df207fa83e4e`; в C_OS добавлены только интеграция запуска и live-only установщик. Панель и меню приложений рисует LDE, а не Waybar/Wofi.
 
-На ISO находятся лёгкий bootstrap-сеанс Wayland/Sway, Zenity и графический мастер установки. При старте live-системы KDE Plasma, SDDM, NetworkManager, Discover с APK backend для Alpine и базовые приложения скачиваются во временную память; затем SDDM открывает live-рабочий стол Plasma. При установке на диск `setup-disk` загружает этот набор пакетов в установленную систему. Так ISO остаётся в пределах **300 000 000 байт**; Интернет нужен и для первого запуска Plasma, и для завершения установки. Рекомендуется выделить live-сессии несколько гигабайт ОЗУ и подключить диск от 20 ГБ. Сборщик и CI проверяют фактический размер ISO.
+PyWayland поставляется Alpine-пакетом `py3-wayland`. Во время генерации overlay scanner обрабатывает core `wayland.xml`, stable `xdg-shell.xml` и закреплённый `tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml`, чтобы собрать недостающие wlroots layer-shell и xdg-shell bindings. Импорт проверяется против core-модулей из самого `py3-wayland`, а обе добавленные protocol-группы сохраняются и для установленной системы. Общие live/installed package IDs хранятся в `tools/alpine/c-os-packages.sh`.
+
+Поддержка 32-разрядных выпусков C_OS прекращается **9 марта 2027 года**; текущий Alpine Linux live ISO собирается только для x86_64.
+
+Live LDE запускается без Интернета. Для установки на диск и установки дополнительных APK нужен Интернет. Live-сеть использует `ifupdown-ng`/`dhcpcd` с DHCP на `eth0`; установленная система включает greetd, Sway, LDE, NetworkManager и базовые приложения Firefox, Thunar, Mousepad и Xarchiver. Рекомендуется диск от **12 ГБ**. Сборщик и CI проверяют фактический размер ISO; лимит — **300 000 000 байт**.
 
 ## Сборка
 
@@ -15,21 +19,21 @@ make alpine-test
 make alpine-iso
 ```
 
-Сборку можно выполнять на Alpine Linux с root-доступом или через Docker. При необходимости параметры задаются через make:
+Сборку можно выполнять на Alpine Linux с root-доступом или через Docker. Параметры задаются через make:
 
 ```sh
 make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=300000000
 ```
 
-Скрипт `tools/alpine/build-image.sh` проверяет репозитории и разрешает через `apk --simulate` как пакеты KDE-графической установки (включая нужные для диска/загрузчика), так и optional-пакеты App Center. Затем он обновляет shallow checkout `aports` и собирает ISO с готовым `linux-virt` APK — ядро из исходников не компилируется. GitHub Actions сохраняет `aports`, APK cache и промежуточные секции `mkimage`; при неизменном профиле это позволяет повторно использовать скачанные пакеты и готовые секции образа. Профиль не включает кастомные драйверы Wi-Fi и физических GPU.
+Скрипт `tools/alpine/build-image.sh` загружает общий manifest и разрешает через `apk --simulate` пакеты live ISO, установленной LDE-системы, дисковых инструментов и optional App Center. Для сборки overlay на build-хост дополнительно ставятся PyWayland, Pillow, DejaVu, `wayland-dev` и `wayland-protocols`. Затем обновляется shallow checkout `aports`, и ISO собирается с готовым `linux-virt` APK — ядро из исходников не компилируется. GitHub Actions сохраняет `aports`, APK cache и промежуточные секции `mkimage`. Профиль не включает кастомные драйверы Wi-Fi и физических GPU.
 
 ISO по умолчанию: `build/alpine-c-os-3.25/out/c_os-alpine.iso`.
 
 ## Загрузка и CI
 
-`.github/workflows/build-iso.yml` запускает helper tests, сборку образа, контроль размера и QEMU smoke с user-mode NAT (до 90 секунд, с завершением после появления окна загрузки KDE). Smoke проверяет Linux kernel banner, запуск `/init` или `/sbin/init`, отсутствие kernel panic, DHCP IPv4, успешный запуск Sway и видимое окно графической загрузки KDE; если bootstrap или окно не запустились, Actions выдаёт диагностику из serial log. Артефакты доступны в Actions run; ISO публикуется лишь после успешной сборки и size check.
+`.github/workflows/build-iso.yml` запускает helper tests, сборку, контроль размера и QEMU smoke с user-mode NAT. Smoke проверяет Linux kernel banner, запуск `/init` или `/sbin/init`, отсутствие kernel panic, DHCP IPv4, загрузку Sway и маркер `C_OS_LDE_SESSION_READY`, который отправляется после создания control-сокета LDE. При ошибках Actions прикладывает serial log и снимок экрана. ISO публикуется как artifact только после успешной сборки и проверки размера.
 
-QEMU-тест подтверждает локальный DHCP от виртуального NAT, но **не** доказывает доступ к внешнему интернету/DNS, вход в Sway, установку optional APK или корректность конкретной видеокарты. Эти сценарии по-прежнему требуют отдельной проверки. Локальный QEMU smoke:
+Smoke подтверждает, что LDE запустилась внутри Wayland-сеанса, но **не** доказывает доступ к внешнему DNS/Интернету, окончание установки или работу конкретной видеокарты. Для этого нужны отдельная VM-проверка и тесты на физическом оборудовании. Локальный QEMU smoke:
 
 ```sh
 python3 tools/alpine/qemu_smoke.py \
@@ -38,18 +42,18 @@ python3 tools/alpine/qemu_smoke.py \
   --seconds 90
 ```
 
-## Первый запуск
+## Первый запуск и установка
 
-При загрузке live ISO графический экран показывает скачивание KDE Plasma; после него SDDM автоматически входит в live-сеанс Plasma. Если Интернет или репозитории недоступны, можно повторить загрузку или открыть графический установщик. Сам мастер запускается без сети, но для его успешного завершения Интернет обязателен.
+При загрузке ISO LDE запускается сразу; скачивание Plasma или другого desktop-комплекта не требуется. Рабочий стол содержит приложения и настройки LDE, а меню приложений доступно с панели. Для установки откройте **Установить C_OS на диск** в меню LDE. Если установщик не виден, клавиши LDE сгенерированы в `/etc/sway/lde-shortcuts.conf`; `Super+Space` открывает меню.
 
-Ярлык **Install C_OS to disk** в меню Plasma открывает графический мастер. Он показывает доступные диски, спрашивает имя пользователя, имя компьютера и пароль, а перед форматированием требует подтвердить выбранный диск. Мастер проверяет DHCP IPv4, обновление Alpine repositories и разрешение полного списка KDE-пакетов **до** начала записи на диск. Во время установки `setup-disk` создаёт Alpine-систему с SDDM, KDE Plasma, NetworkManager и Discover; после завершения можно перезагрузиться и извлечь ISO. Рекомендуется диск от 20 ГБ и несколько гигабайт ОЗУ для live-сеанса. Текстовый Launcher и пункт `Advanced Alpine setup (text)` остаются для recovery и расширенной настройки.
+Графический мастер Zenity показывает доступные диски, просит имя пользователя, имя компьютера и пароль, проверяет DHCP, Alpine repositories и разрешение списка пакетов **до** начала записи на диск. Перед форматированием требуется отдельное подтверждение выбранного диска. `setup-disk` создаёт Alpine-систему с Sway, LDE, greetd/agreety, NetworkManager и базовыми программами. Для сохранения LDE вместе с APK-зависимостями installer включает vendored runtime, wrappers, sway config и сгенерированный layer-shell binding в Alpine local backup. После завершения извлеките ISO и перезагрузитесь; greetd покажет экран входа, затем запустит LDE в пользовательском сеансе.
 
-Live-образ включает Alpine `ifupdown-ng`, `iproute2-minimal` и DHCP-клиент; overlay включает `networking` в default runlevel и запрашивает DHCP на `eth0`. Пункт «Configure networking» показывает уже полученный IPv4-адрес и не перезапускает рабочее соединение. В VirtualBox для гостевой сети используйте уже настроенный адаптер NAT с подключённым виртуальным кабелем; проброс портов не требуется. На установленной KDE-системе сети управляет NetworkManager. Штатный `linux-virt` всё ещё может не содержать драйвер для конкретного физического Wi-Fi-адаптера или GPU.
+Текстовый **C_OS Launcher** и пункт `Advanced Alpine setup (text)` остаются в live-сеансе для настройки сети и recovery. Live overlay включает OpenRC networking, DHCP-клиент и serial-only статус DHCP. Пункт настройки сети показывает уже полученный IPv4 и не перезапускает соединение. В VirtualBox используйте NAT с подключённым виртуальным кабелем; проброс портов не нужен. В установленной системе проводной сетью и Wi-Fi управляет NetworkManager.
 
-При запуске Sway сначала используется автоматический рендерер с `WLR_NO_HARDWARE_CURSORS=1`. Если compositor завершился с ошибкой, Launcher повторяет запуск с `WLR_RENDERER=pixman`, `LIBGL_ALWAYS_SOFTWARE=1` и `MESA_GL_VERSION_OVERRIDE=3.3`. Для принудительной software-попытки можно задать `C_OS_FORCE_SOFTWARE_RENDERER=1` перед запуском Launcher. Наличие llvmpipe/Pixman позволяет иметь fallback, но не обещает аппаратное ускорение или поддержку каждой GPU.
+При запуске Sway сначала используется автоматический рендерер с `WLR_NO_HARDWARE_CURSORS=1`. Если он завершается с ошибкой, live Launcher повторяет запуск с `WLR_RENDERER=pixman`, `LIBGL_ALWAYS_SOFTWARE=1` и `MESA_GL_VERSION_OVERRIDE=3.3`. Для принудительной software-попытки задайте `C_OS_FORCE_SOFTWARE_RENDERER=1`. Mesa llvmpipe/Pixman дают fallback, но не обещают аппаратное ускорение или поддержку каждой GPU.
 
-`setup-alpine` может переразметить или перезаписать выбранный диск. Сначала пробуйте образ в VM и не запускайте установку на носителе с нужными данными.
+Установка полностью стирает выбранный диск. Сначала пробуйте образ в VM и не запускайте установку на носителе с нужными данными. Для RAID, шифрования или нестандартной разметки используйте расширенный `setup-alpine`.
 
-## Приложения и размер
+## Приложения
 
-Firefox входит в базовую установленную KDE-систему. NetSurf/Falkon, почтовые и чат-клиенты, видеоплеер, запись экрана, Vulkan ICD и дополнительный device firmware остаются опциональными и устанавливаются из Alpine repositories через Discover или `apk`. См. [каталог App Center](linux-app-runtime.md) и его ограничения по размеру/runtime.
+Firefox, Thunar, Mousepad и Xarchiver входят в базовый набор установленной системы. LDE Store устанавливает отдельные приложения через Alpine APK; дополнительный текстовый C_OS App Center доступен в live-сеансе и предлагает также Vulkan ICD и device firmware. NetSurf/Falkon, почтовые и чат-клиенты, mpv, запись экрана и Vulkan остаются необязательными. См. [каталог App Center](linux-app-runtime.md); полный ISO измеряется перед включением новых пакетов.

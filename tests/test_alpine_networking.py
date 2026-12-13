@@ -6,12 +6,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def live_packages():
+    manifest = (ROOT / "tools/alpine/c-os-packages.sh").read_text()
+    match = re.search(
+        r'^C_OS_LIVE_PACKAGES="(.*?)"$', manifest, re.MULTILINE | re.DOTALL
+    )
+    if match is None:
+        raise AssertionError("C_OS_LIVE_PACKAGES was not found")
+    return set(match.group(1).split())
+
+
 class AlpineNetworkingTests(unittest.TestCase):
     def test_live_image_keeps_a_real_dhcp_stack(self):
-        profile = (ROOT / "tools/alpine/mkimg.zz_c_os.sh").read_text()
-        match = re.search(r'\tapks="\n(.*?)\n\t"', profile, re.DOTALL)
-        self.assertIsNotNone(match, "C_OS profile APK list was not found")
-        packages = set(match.group(1).split())
+        packages = live_packages()
 
         self.assertIn("ifupdown-ng", packages)
         self.assertIn("iproute2-minimal", packages)
@@ -19,6 +26,9 @@ class AlpineNetworkingTests(unittest.TestCase):
         # network-extras pulls vlan, which conflicts with Alpine's preferred
         # ifupdown-ng provider required by OpenRC's networking service.
         self.assertNotIn("network-extras", packages)
+
+        profile = (ROOT / "tools/alpine/mkimg.zz_c_os.sh").read_text()
+        self.assertIn('apks="$C_OS_LIVE_PACKAGES"', profile)
 
     def test_live_overlay_enables_dhcp_for_the_virtual_ethernet_interface(self):
         overlay = (ROOT / "tools/alpine/genapkovl-cos.sh").read_text()
@@ -36,6 +46,7 @@ class AlpineNetworkingTests(unittest.TestCase):
         self.assertIn("C_OS_NETWORK_IPV4=", smoke_test)
         self.assertIn("C_OS_GRAPHICS_MISSING=", smoke_test)
         self.assertIn("C_OS_GRAPHICS_READY", smoke_test)
+        self.assertIn("C_OS_LDE_SESSION_READY", smoke_test)
 
     def test_local_apk_repository_root_does_not_duplicate_the_architecture(self):
         for relative_path in (
@@ -55,7 +66,7 @@ class AlpineNetworkingTests(unittest.TestCase):
 
         self.assertIn("current_ipv4_addresses()", launcher)
         self.assertIn("ip -o -4 addr show scope global", launcher)
-        self.assertIn("Could not obtain an IPv4 connection", launcher)
+        self.assertIn("Не удалось получить IPv4-адрес", launcher)
         self.assertIn('doas "$ROOT_HELPER" --configure-network', launcher)
         self.assertNotIn("Wired DHCP was requested", launcher)
         self.assertNotIn("rc-service dhcpcd restart", launcher)

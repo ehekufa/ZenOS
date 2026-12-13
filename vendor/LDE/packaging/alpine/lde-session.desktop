@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LDE (Light Desktop Environment)
+Comment=Запустить панель LDE внутри сеанса Sway
+Exec=lde-shell
+Terminal=false
+Categories=System;DesktopSettings;
+X-LDE-Component=true

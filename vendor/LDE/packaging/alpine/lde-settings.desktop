@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=LDE Настройки
+Name[en]=LDE Settings
+GenericName=Параметры рабочего стола
+Comment=Оформление, панель и поведение LDE
+Exec=lde-settings
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;
+Keywords=lde;theme;panel;settings;настройки;
+StartupNotify=false
+X-LDE-Component=true

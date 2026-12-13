@@ -6,7 +6,7 @@ profile_c_os() {
 	# rendering over bundled Wi-Fi and physical GPU modules.
 	kernel_flavors="virt"
 	title="C_OS Linux"
-	desc="Alpine Linux x86_64 live desktop with a graphical KDE installer and C_OS tools."
+	desc="Alpine Linux x86_64 live desktop with LDE and a graphical C_OS installer."
 	profile_abbrev="cos"
 	image_name="c_os-alpine"
 	output_filename="c_os-alpine.iso"
@@ -16,25 +16,23 @@ profile_c_os() {
 	hostname="c-os"
 	apkovl="tools/alpine/genapkovl-cos.sh"
 	kernel_addons=
+
+	[ -n "${C_OS_REPO_ROOT:-}" ] || {
+		echo "error: C_OS_REPO_ROOT must point to the C_OS checkout" >&2
+		return 1
+	}
+	. "$C_OS_REPO_ROOT/tools/alpine/c-os-packages.sh"
+	apks="$C_OS_LIVE_PACKAGES"
 	# Mirror kernel boot messages to serial for headless diagnostics. Keep tty0
 	# last so a normal screen remains the primary console on real hardware.
 	kernel_cmdline="console=ttyS0,115200n8 console=tty0 loglevel=7"
 
-	# Keep the boot repository compact: no office suites, browsers, OBS,
-	# optional Vulkan ICDs, or the full linux-firmware bundle. Mesa's Gallium
-	# stack includes llvmpipe; hardware acceleration requires a kernel with
-	# matching physical-device drivers, which this virt flavor omits.
+	# Keep the boot repository compact: ship the LDE runtime and lightweight
+	# desktop stack, but no browsers, office suites, optional Vulkan ICDs, or
+	# full linux-firmware bundle. Mesa includes llvmpipe; hardware acceleration
+	# still depends on a kernel flavor with matching physical-device drivers.
 	# Keep the real ifupdown-ng/DHCP stack; network-extras pulls vlan, which
 	# conflicts with Alpine's ifupdown-ng provider.
-	apks="
-		alpine-base alpine-conf ca-certificates
-		dhcpcd ifupdown-ng iproute2-minimal
-		dbus dbus-openrc doas dialog zenity
-		foot wofi waybar xwayland
-		mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm
-		mesa-vulkan-swrast vulkan-loader
-		seatd seatd-openrc sway swaybg swayidle swaylock
-	"
 }
 
 # Avoid the full linux-firmware meta-package, which contains firmware for many

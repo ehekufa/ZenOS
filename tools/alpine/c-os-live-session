@@ -1,5 +1,5 @@
 #!/bin/sh
-# Download KDE into the diskless live session, then keep a recovery shell.
+# Start the preinstalled LDE live session, then keep a recovery shell.
 PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export PATH
 

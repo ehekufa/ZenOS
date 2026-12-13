@@ -4,15 +4,14 @@ set -eu
 
 LIVE_USER=c-os-live
 SUCCESS_MARKER=/run/c-os-install-success
-C_OS_DESKTOP_PACKAGES="
-alpine-conf ca-certificates doas
-
-dbus dbus-openrc elogind elogind-openrc
-networkmanager networkmanager-openrc
-sddm sddm-openrc xorg-server
-plasma-desktop-meta discover discover-backend-apk plasma-setup plasma-welcome
-firefox dolphin konsole kate ark gwenview okular spectacle kcalc
-"
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+PACKAGE_LIST=/usr/local/lib/c-os-packages.sh
+[ -r "$PACKAGE_LIST" ] || {
+    printf 'C_OS installer: package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
+    exit 1
+}
+. "$PACKAGE_LIST"
 
 BACKUP_DIR=
 LIVE_STATE_SAVED=0
@@ -38,10 +37,10 @@ report_live_status() {
     status=$1
     shift
     case "$status" in
-        C_OS_KDE_DOWNLOAD_SCRIPT_STARTED|C_OS_KDE_DOWNLOAD_SESSION_READY|C_OS_GRAPHICS_ERROR=live_kde_root_helper_missing)
+        C_OS_LDE_SESSION_STARTED|C_OS_LDE_SESSION_READY)
             [ "$#" -eq 0 ] || fail "unexpected live status details"
             ;;
-        C_OS_GRAPHICS_ERROR=KDE_download_progress_window_not_visible|C_OS_GRAPHICS_ERROR=KDE_download_failed)
+        C_OS_GRAPHICS_ERROR=LDE_runtime_exit|C_OS_GRAPHICS_ERROR=LDE_session_not_ready)
             [ "$#" -eq 1 ] || fail "expected one live status detail argument"
             details=$(printf '%s' "$1" | tr -cd '[:print:]' | cut -c 1-1200)
             [ -z "$details" ] || status="$status details=$details"
@@ -60,7 +59,11 @@ has_global_ipv4() {
 
 preflight() {
     require_root
-    [ -x /sbin/setup-disk ] || fail "Alpine disk setup tools are missing from this live image"
+    [ -x /usr/sbin/setup-disk ] || fail "Alpine disk setup tools are missing from this live image"
+    if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
+        details=$(tail -n 8 /run/c-os-lde-doctor.log | tr '\r\n' ' ' | cut -c 1-600)
+        fail "the LDE runtime or wlroots layer-shell protocol is incomplete: $details"
+    fi
     disk_packages="sfdisk e2fsprogs linux-virt"
     if [ -d /sys/firmware/efi ]; then
         disk_packages="$disk_packages grub-efi dosfstools"
@@ -70,9 +73,8 @@ preflight() {
     if ! has_global_ipv4; then
         attempts=0
         if [ -L /etc/runlevels/default/networkmanager ]; then
-            # KDE's live bootstrap has already transferred eth0 to
-            # NetworkManager; do not restart ifupdown against loopback-only
-            # /etc/network/interfaces while DHCP is still starting.
+            # If NetworkManager is already active, do not restart ifupdown
+            # against loopback-only /etc/network/interfaces while DHCP starts.
             rc-service networkmanager restart >/dev/null 2>&1 || \
                 rc-service networkmanager start >/dev/null 2>&1 || true
             while [ "$attempts" -lt 15 ] && ! has_global_ipv4; do
@@ -82,8 +84,8 @@ preflight() {
             has_global_ipv4 || \
                 fail "NetworkManager has not obtained IPv4. Check the live network connection and retry."
         else
-            # Before KDE is installed, live wired networking uses
-            # ifupdown-ng/dhcpcd. Retry it only when no connection exists.
+            # The live desktop keeps wired networking on ifupdown-ng/dhcpcd.
+            # Retry it only when no connection exists.
             rc-service networking restart >/dev/null 2>&1 || \
                 rc-service networking start >/dev/null 2>&1 || true
             while [ "$attempts" -lt 8 ] && ! has_global_ipv4; do
@@ -98,7 +100,14 @@ preflight() {
     # Intentional word splitting: these are fixed, reviewed APK package IDs.
     # shellcheck disable=SC2086
     apk add --simulate --no-progress $C_OS_DESKTOP_PACKAGES $disk_packages || \
-        fail "One or more KDE or disk-setup packages are unavailable from the configured Alpine repositories."
+        fail "One or more LDE desktop or disk-setup packages are unavailable from the configured Alpine repositories."
+}
+
+run_advanced_setup() {
+    require_root
+    [ -x /usr/sbin/setup-alpine ] || \
+        fail "Alpine's setup tools are missing from this live image"
+    exec /usr/sbin/setup-alpine
 }
 
 configure_live_network() {
@@ -129,63 +138,6 @@ configure_live_network() {
     has_global_ipv4 || \
         fail "No active IPv4 connection. Check the wired adapter, DHCP, and network settings, then retry."
     message "The live system obtained an IPv4 connection."
-}
-
-prepare_live_kde() {
-    require_root
-    [ -n "$(id -u "$LIVE_USER" 2>/dev/null || true)" ] || \
-        fail "the temporary KDE live user has not been created"
-    [ ! -e /run/c-os-live-kde-ready ] || rm -f /run/c-os-live-kde-ready
-    preflight
-
-    message "Downloading KDE Plasma, SDDM, NetworkManager, and Discover for the live desktop..."
-    # Intentional word splitting: the package IDs are the fixed list already simulated above.
-    # shellcheck disable=SC2086
-    apk add --no-progress $C_OS_DESKTOP_PACKAGES || \
-        fail "Could not download and install the KDE live desktop packages."
-
-    plasma_session=
-    for session_file in \
-        /usr/share/wayland-sessions/plasma.desktop \
-        /usr/share/xsessions/plasma.desktop \
-        /usr/share/wayland-sessions/plasmawayland.desktop \
-        /usr/share/xsessions/plasmax11.desktop; do
-        if [ -f "$session_file" ]; then
-            plasma_session=${session_file##*/}
-            break
-        fi
-    done
-    [ -n "$plasma_session" ] || \
-        fail "KDE was installed but no Plasma desktop session file was found."
-
-    mkdir -p /etc/sddm.conf.d
-    cat > /etc/sddm.conf.d/c-os-live.conf <<EOF
-[Autologin]
-User=$LIVE_USER
-Session=$plasma_session
-Relogin=false
-EOF
-    chmod 0644 /etc/sddm.conf.d/c-os-live.conf
-
-    # Enable KDE services before changing the live network configuration. If
-    # a service cannot be enabled, the user can retry while DHCP still works.
-    for service in dbus elogind networkmanager sddm; do
-        rc-update add "$service" default >/dev/null 2>&1 || \
-            fail "could not enable the $service service for KDE"
-    done
-
-    # Transfer the already-tested DHCP connection from ifupdown/dhcpcd to
-    # NetworkManager only after the KDE packages have been downloaded.
-    rc-service networking stop >/dev/null 2>&1 || true
-    cat > /etc/network/interfaces <<'EOF'
-auto lo
-iface lo inet loopback
-EOF
-    rc-update del networking default >/dev/null 2>&1 || true
-
-    printf '%s\n' ready > /run/c-os-live-kde-ready
-    chmod 0600 /run/c-os-live-kde-ready
-    message "KDE live desktop is ready. Starting the graphical login."
 }
 
 read_install_config() {
@@ -280,16 +232,19 @@ backup_live_state() {
         etc/apk/world etc/apk/protected_paths.d/lbu.list \
         etc/doas.conf etc/hostname etc/hosts etc/inittab \
         etc/network/interfaces etc/runlevels/default \
-        etc/sddm.conf.d/c-os-live.conf \
-        etc/sway etc/init.d/c-os-home etc/init.d/c-os-network-status \
+        etc/greetd/config.toml etc/sway \
+        etc/init.d/c-os-home etc/init.d/c-os-network-status \
+        usr/local/lib/c-os-packages.sh \
         usr/local/bin/c-os-launcher usr/local/bin/c-os-app-center \
-        usr/local/bin/c-os-installer usr/local/bin/c-os-live-kde \
+        usr/local/bin/c-os-installer usr/local/bin/c-os-lde-session \
         usr/local/sbin/c-os-install-root usr/local/sbin/c-os-live-session \
+        usr/local/sbin/c-os-user-session \
         usr/share/applications/c-os-launcher.desktop \
         usr/share/applications/c-os-app-center.desktop \
         usr/share/applications/c-os-installer.desktop; do
         backup_path "$relative_path"
     done
+    backup_path home/c-os-live
     if [ "$install_user" = c-os ]; then
         backup_path home/c-os
     fi
@@ -362,6 +317,21 @@ remove_live_account() {
     fi
 }
 
+include_lbu_files() {
+    for file in "$@"; do
+        [ -e "$file" ] || [ -L "$file" ] || fail "cannot persist missing file: $file"
+        lbu include "$file" || fail "could not persist $file in the installed system"
+    done
+}
+
+include_lbu_tree() {
+    tree=$1
+    [ -d "$tree" ] || fail "cannot persist missing directory: $tree"
+    find "$tree" -type f -print | while IFS= read -r file; do
+        lbu include "$file" || exit 1
+    done || fail "could not persist files under $tree"
+}
+
 prepare_installed_system() {
     remove_live_account
 
@@ -391,7 +361,7 @@ C_OS_HOME_MARKER=/var/lib/c-os-home-setup.done
 
 depend() {
     need localmount
-    before sddm
+    before greetd
 }
 
 start() {
@@ -414,17 +384,11 @@ EOF
     chmod 0755 /etc/init.d/c-os-home
     home_setup_link=/etc/runlevels/default/c-os-home
     ln -snf /etc/init.d/c-os-home "$home_setup_link"
-    lbu include \
-        /etc/init.d/c-os-home \
-        "$home_setup_link" \
-        /etc/runlevels/default/dbus \
-        /etc/runlevels/default/elogind \
-        /etc/runlevels/default/networkmanager \
-        /etc/runlevels/default/sddm || \
-        fail "could not persist first-boot services and home-directory setup"
-    for group in wheel video audio input; do
+
+    for group in wheel seat video audio input; do
         addgroup "$install_user" "$group" >/dev/null 2>&1 || {
-            [ "$group" != wheel ] || fail "could not grant administrator access to the new account"
+            [ "$group" != wheel ] && [ "$group" != seat ] || \
+                fail "could not add the first account to the $group group"
         }
     done
     passwd -l root >/dev/null 2>&1 || fail "could not lock direct root login"
@@ -442,42 +406,89 @@ EOF
 ::1       localhost $install_hostname
 EOF
 
-    # The installed desktop must use the standard getty instead of attempting
-    # to auto-start the live-only installer wrapper on tty1.
+    # greetd owns tty1 in the installed system; leave the other recovery gettys.
     live_getty='tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1'
     grep -qF "$live_getty" /etc/inittab || \
         fail "the live console configuration is missing; reboot from the current C_OS ISO"
-    sed -i 's@^tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1$@tty1::respawn:/sbin/getty 38400 tty1@' /etc/inittab
+    sed -i 's@^tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1$@# tty1 is managed by greetd@' /etc/inittab
 
-    # KDE's NetworkManager applet owns desktop networking on the installed OS.
+    mkdir -p /etc/greetd /etc/runlevels/default
+    cat > /etc/greetd/config.toml <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "agreety --cmd /usr/local/sbin/c-os-user-session"
+user = "greetd"
+EOF
+    chmod 0644 /etc/greetd/config.toml
+
+    # The installed system uses NetworkManager, seatd, and greetd. Wired DHCP
+    # and the serial-only status service remain live-image responsibilities.
     rm -f /etc/network/interfaces
-    mkdir -p /etc/runlevels/default
     rm -f \
         /etc/runlevels/default/networking \
-        /etc/runlevels/default/seatd \
-        /etc/runlevels/default/c-os-network-status
-    for service in dbus elogind networkmanager sddm; do
+        /etc/runlevels/default/c-os-network-status \
+        /etc/init.d/c-os-network-status \
+        /etc/sway/c-os-installer.conf
+    for service in dbus networkmanager seatd greetd; do
+        # Services absent from the live package set are created by target APK
+        # packages; preserve their runlevel links in the Alpine overlay.
         ln -snf "/etc/init.d/$service" "/etc/runlevels/default/$service"
     done
 
-    printf '%s\n' 'permit persist :wheel' > /etc/doas.conf
+    cat > /etc/doas.conf <<'EOF'
+permit nopass :wheel cmd /sbin/reboot
+permit nopass :wheel cmd /sbin/poweroff
+permit persist :wheel
+EOF
     chmod 0600 /etc/doas.conf
 
-    # The installed OS should start at KDE's graphical login, not the live
-    # Sway launcher or its serial-only smoke-test service.
-    rm -rf /etc/sway
+    # The installed desktop starts Sway with the vendored LDE shell and its
+    # generated layer-shell protocol; live-only installer tools stay on the ISO.
     rm -f \
-        /etc/init.d/c-os-network-status \
-        /etc/sddm.conf.d/c-os-live.conf \
+        /usr/local/lib/c-os-packages.sh \
         /usr/local/bin/c-os-launcher \
         /usr/local/bin/c-os-app-center \
         /usr/local/bin/c-os-installer \
-        /usr/local/bin/c-os-live-kde \
         /usr/local/sbin/c-os-install-root \
         /usr/local/sbin/c-os-live-session \
         /usr/share/applications/c-os-launcher.desktop \
         /usr/share/applications/c-os-app-center.desktop \
         /usr/share/applications/c-os-installer.desktop
+
+    wayland_protocol_dir=$(python3 -c \
+        'import pywayland.protocol; from pathlib import Path; print(Path(pywayland.protocol.__file__).parent)')
+    layer_protocol_dir=$wayland_protocol_dir/wlr_layer_shell_unstable_v1
+    xdg_shell_protocol_dir=$wayland_protocol_dir/xdg_shell
+    [ -d "$layer_protocol_dir" ] || \
+        fail "the generated wlroots layer-shell protocol is missing"
+    [ -d "$xdg_shell_protocol_dir" ] || \
+        fail "the generated stable xdg-shell protocol is missing"
+
+    include_lbu_files \
+        /etc/apk/world \
+        /etc/doas.conf \
+        /etc/hostname \
+        /etc/hosts \
+        /etc/inittab \
+        /etc/greetd/config.toml \
+        /etc/init.d/c-os-home \
+        "$home_setup_link" \
+        /etc/runlevels/default/dbus \
+        /etc/runlevels/default/networkmanager \
+        /etc/runlevels/default/seatd \
+        /etc/runlevels/default/greetd \
+        /usr/bin/lde-shell \
+        /usr/bin/lde-preview \
+        /usr/bin/lde-settings \
+        /usr/bin/lde-timezone \
+        /usr/local/bin/c-os-lde-session \
+        /usr/local/sbin/c-os-user-session
+    include_lbu_tree /usr/lib/lde
+    include_lbu_tree "$layer_protocol_dir"
+    include_lbu_tree "$xdg_shell_protocol_dir"
+    include_lbu_files /etc/sway/config /etc/sway/lde-shortcuts.conf
 }
 
 install_system() {
@@ -491,9 +502,9 @@ install_system() {
     trap 'exit 130' INT
     trap 'exit 143' HUP TERM
 
-    message "Preparing KDE Plasma, Discover, networking, and the first user account..."
+    message "Preparing the LDE desktop, login service, networking, and first user account..."
     prepare_installed_system
-    message "Installing Alpine Linux and KDE Plasma on $install_disk. The selected disk will be erased."
+    message "Installing Alpine Linux and LDE on $install_disk. The selected disk will be erased."
 
     set +e
     ERASE_DISKS="$install_disk" setup-disk -m sys "$install_disk"
@@ -525,10 +536,6 @@ main() {
             [ "$#" -eq 1 ] || fail "unexpected preflight arguments"
             preflight
             ;;
-        --prepare-live-kde)
-            [ "$#" -eq 1 ] || fail "unexpected live KDE arguments"
-            prepare_live_kde
-            ;;
         --report-live-status)
             [ "$#" -ge 2 ] || fail "expected a live status code"
             shift
@@ -537,6 +544,10 @@ main() {
         --configure-network)
             [ "$#" -eq 1 ] || fail "unexpected network configuration arguments"
             configure_live_network
+            ;;
+        --setup-alpine)
+            [ "$#" -eq 1 ] || fail "unexpected Alpine setup arguments"
+            run_advanced_setup
             ;;
         --install)
             [ "$#" -eq 2 ] || fail "expected one temporary installer settings file"
@@ -547,7 +558,7 @@ main() {
             reboot_after_install
             ;;
         *)
-            fail "use --preflight, --prepare-live-kde, --report-live-status CODE [DETAIL], --configure-network, --install FILE, or --reboot"
+            fail "use --preflight, --report-live-status CODE [DETAIL], --configure-network, --setup-alpine, --install FILE, or --reboot"
             ;;
     esac
 }

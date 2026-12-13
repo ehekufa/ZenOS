@@ -21,6 +21,7 @@ mkdir -p \
     "$tmp/etc/init.d" \
     "$tmp/etc/runlevels" \
     "$tmp/usr/local/bin" \
+    "$tmp/usr/local/lib" \
     "$tmp/usr/local/sbin" \
     "$tmp/usr/share/applications"
 
@@ -70,17 +71,15 @@ EOF
 cat > "$tmp/etc/sway/config" <<'EOF'
 set $mod Mod4
 font monospace 10
-# c-os-launcher sets WLR_NO_HARDWARE_CURSORS before starting Sway.
+# LDE draws the panel, application menu, and wallpaper; do not start Waybar or Wofi.
 
-bindsym $mod+Return exec foot
-bindsym $mod+d exec wofi --show drun
-bindsym $mod+Shift+a exec foot -e c-os-app-center
-bindsym $mod+Shift+c exec foot -e c-os-launcher
+bindsym $mod+Shift+Return exec foot
+bindsym $mod+Shift+Escape exec swaymsg exit
 bindsym $mod+Shift+q kill
-bindsym $mod+Shift+e exec swaymsg exit
 
-exec_always waybar
-exec_always dbus-update-activation-environment --all
+exec dbus-update-activation-environment --all
+exec /usr/local/bin/c-os-lde-session
+include /etc/sway/lde-shortcuts.conf
 EOF
 
 cat > "$tmp/etc/sway/c-os-installer.conf" <<'EOF'
@@ -88,29 +87,85 @@ include /etc/sway/config
 exec c-os-installer
 EOF
 
-cat > "$tmp/etc/sway/c-os-live-kde.conf" <<'EOF'
-include /etc/sway/config
-exec c-os-live-kde
-EOF
+# Install the existing upstream LDE source tree and its generated Sway bindings.
+PREFIX=/usr DESTDIR="$tmp" sh "$REPO_ROOT/vendor/LDE/install.sh"
+PYTHONPATH="$tmp/usr/lib/lde" PYTHONDONTWRITEBYTECODE=1 \
+    python3 -m lde.cli --shortcuts > "$tmp/etc/sway/lde-shortcuts.conf"
 
+# Alpine's py3-wayland package ships core Wayland bindings; generate the
+# wlroots layer-shell protocol used by LDE from the pinned upstream XML.
+python_site=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+wayland_xml_dir=$(pkg-config --variable=pkgdatadir wayland-scanner 2>/dev/null || true)
+[ -n "$wayland_xml_dir" ] || wayland_xml_dir=/usr/share/wayland
+wayland_xml=$wayland_xml_dir/wayland.xml
+[ -f "$wayland_xml" ] || {
+    echo "error: Wayland core protocol XML was not found: $wayland_xml" >&2
+    exit 1
+}
+wayland_protocols_dir=$(pkg-config --variable=pkgdatadir wayland-protocols 2>/dev/null || true)
+[ -n "$wayland_protocols_dir" ] || wayland_protocols_dir=/usr/share/wayland-protocols
+xdg_shell_xml=$wayland_protocols_dir/stable/xdg-shell/xdg-shell.xml
+[ -f "$xdg_shell_xml" ] || {
+    echo "error: stable xdg-shell protocol XML was not found: $xdg_shell_xml" >&2
+    exit 1
+}
+
+# Generate in a private staging directory: do not overwrite py3-wayland's
+# packaged core modules. The layer-shell XML refers to both wl_surface and
+# xdg_popup, so scan core Wayland and stable xdg-shell alongside it.
+protocol_stage=$tmp/protocol-stage
+protocol_stage_dir=$protocol_stage/pywayland/protocol
+mkdir -p "$protocol_stage_dir"
+python3 -m pywayland.scanner \
+    --output-dir "$protocol_stage_dir" \
+    --input "$wayland_xml" "$xdg_shell_xml" \
+    "$REPO_ROOT/tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml"
+# Exercise the generated protocols against py3-wayland's packaged core
+# bindings, exactly as the live image will load them.
+rm -rf "$protocol_stage_dir/wayland"
+PYTHONDONTWRITEBYTECODE=1 \
+    PYWAYLAND_PROTOCOL_STAGE=$protocol_stage_dir PYTHONPATH="$protocol_stage" \
+    python3 - <<'PY'
+import os
+import pywayland.protocol
+
+pywayland.protocol.__path__.insert(0, os.environ["PYWAYLAND_PROTOCOL_STAGE"])
+from pywayland.protocol.wlr_layer_shell_unstable_v1 import ZwlrLayerShellV1
+from pywayland.protocol.xdg_shell import XdgPopup
+
+assert ZwlrLayerShellV1.name == "zwlr_layer_shell_v1"
+assert XdgPopup.name == "xdg_popup"
+print("Generated and imported wlroots layer-shell protocol")
+PY
+install -d "$tmp$python_site/pywayland/protocol"
+cp -R \
+    "$protocol_stage_dir/wlr_layer_shell_unstable_v1" \
+    "$protocol_stage_dir/xdg_shell" \
+    "$tmp$python_site/pywayland/protocol/"
+rm -rf "$protocol_stage"
+
+install -m 0644 "$REPO_ROOT/tools/alpine/c-os-packages.sh" \
+    "$tmp/usr/local/lib/c-os-packages.sh"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-launcher" \
     "$tmp/usr/local/bin/c-os-launcher"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-app-center" \
     "$tmp/usr/local/bin/c-os-app-center"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-installer" \
     "$tmp/usr/local/bin/c-os-installer"
-install -m 0755 "$REPO_ROOT/tools/alpine/c-os-live-kde" \
-    "$tmp/usr/local/bin/c-os-live-kde"
+install -m 0755 "$REPO_ROOT/tools/alpine/c-os-lde-session" \
+    "$tmp/usr/local/bin/c-os-lde-session"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-install-root" \
     "$tmp/usr/local/sbin/c-os-install-root"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-live-session" \
     "$tmp/usr/local/sbin/c-os-live-session"
+install -m 0755 "$REPO_ROOT/tools/alpine/c-os-user-session" \
+    "$tmp/usr/local/sbin/c-os-user-session"
 
 cat > "$tmp/usr/share/applications/c-os-launcher.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=C_OS Launcher
-Comment=Start the Sway desktop, configure networking, or install Alpine
+Comment=Open the C_OS launcher, configure networking, or install Alpine
 Exec=foot -e c-os-launcher
 Icon=preferences-system
 Terminal=false
@@ -121,19 +176,8 @@ cat > "$tmp/usr/share/applications/c-os-app-center.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=C_OS App Center
-Comment=Install applications and GPU support from Alpine repositories
+Comment=Install applications and graphics support from Alpine repositories
 Exec=foot -e c-os-app-center
-Icon=system-software-install
-Terminal=false
-Categories=System;Settings;
-EOF
-
-cat > "$tmp/usr/share/applications/c-os-installer.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Install C_OS to disk
-Comment=Install C_OS with KDE Plasma on a disk
-Exec=c-os-installer
 Icon=system-software-install
 Terminal=false
 Categories=System;Settings;
@@ -177,6 +221,9 @@ chmod 0755 "$tmp/etc/init.d/c-os-network-status"
 
 cat > "$tmp/etc/doas.conf" <<'EOF'
 permit nopass c-os-live cmd /usr/local/sbin/c-os-install-root
+permit nopass c-os-live cmd /sbin/apk
+permit nopass c-os-live cmd /sbin/reboot
+permit nopass c-os-live cmd /sbin/poweroff
 permit persist :wheel
 EOF
 chmod 0600 "$tmp/etc/doas.conf"

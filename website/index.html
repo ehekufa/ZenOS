@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111016">
-  <meta name="description" content="C_OS Linux — экспериментальная Alpine Linux x86_64 система с Wayland/Sway, C_OS Launcher и App Center.">
+  <meta name="description" content="C_OS Linux — экспериментальная Alpine Linux x86_64 система с оболочкой LDE на Wayland/Sway и пакетами Alpine.">
   <meta property="og:title" content="C_OS Linux — Alpine x86_64">
-  <meta property="og:description" content="Минимальная Linux-система с Wayland/Sway и выбором приложений из Alpine repositories.">
+  <meta property="og:description" content="Компактная Linux-система с существующей оболочкой LDE и выбором приложений из Alpine repositories.">
   <meta property="og:type" content="website">
   <title>C_OS Linux — Alpine x86_64</title>
   <link rel="icon" type="image/svg+xml" href="assets/cos-mark.svg">
@@ -42,7 +42,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="status-dot"></span><span data-i18n="hero.eyebrow">ALPINE LINUX 3.25 · x86_64</span></p>
         <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, без лишнего.</span><br><em data-i18n="hero.titleB">Свой путь к рабочему столу.</em></h1>
-        <p class="hero-lede" data-i18n="hero.lede">C_OS Linux — компактная экспериментальная система на Alpine с Wayland/Sway, Launcher и App Center. Приложения устанавливаются по выбору, а не занимают место в образе заранее.</p>
+        <p class="hero-lede" data-i18n="hero.lede">C_OS Linux — компактная экспериментальная система на Alpine с существующей оболочкой LDE поверх Wayland/Sway. Рабочий стол уже находится в live ISO; дополнительные приложения устанавливаются из Alpine repositories.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
           <a class="button button-quiet" href="https://github.com/ehekufa/C_OS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
@@ -55,11 +55,11 @@
         <div class="profile-main">
           <div class="profile-mark"><img src="assets/cos-mark.svg" alt="" width="50" height="50"></div>
           <p class="profile-name">C_OS <span>Linux</span></p>
-          <p class="profile-subtitle" data-i18n="profile.subtitle">Минимальная база · рабочий стол по выбору</p>
+          <p class="profile-subtitle" data-i18n="profile.subtitle">LDE включена · дополнительные приложения по выбору</p>
         </div>
         <div class="profile-lines">
           <div><span>01</span><b>Alpine Linux</b><small>3.25 · x86_64</small></div>
-          <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">foot · wofi · waybar</small></div>
+          <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">LDE · Sway · foot</small></div>
           <div><span>03</span><b>C_OS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
         </div>
         <div class="profile-budget"><span data-i18n="profile.budget">ЛИМИТ ISO</span><strong>300 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
@@ -68,7 +68,7 @@
 
     <section class="quick-facts wrap" aria-label="Ключевые характеристики" data-i18n-aria="facts.label">
       <div><span class="fact-icon">01</span><strong>x86_64</strong><small data-i18n="facts.arch">архитектура</small></div>
-      <div><span class="fact-icon">02</span><strong>Wayland</strong><small data-i18n="facts.session">сеанс Sway</small></div>
+      <div><span class="fact-icon">02</span><strong>Wayland</strong><small data-i18n="facts.session">сеанс LDE / Sway</small></div>
       <div><span class="fact-icon">03</span><strong>apk</strong><small data-i18n="facts.packages">пакеты Alpine</small></div>
       <div><span class="fact-icon">04</span><strong>≤ 300 MB</strong><small data-i18n="facts.iso">жёсткий предел ISO</small></div>
     </section>
@@ -77,11 +77,11 @@
       <div class="section-heading">
         <p class="eyebrow" data-i18n="system.eyebrow">ПРОСТАЯ ОСНОВА</p>
         <h2 id="systemTitle"><span data-i18n="system.titleA">Alpine в основе.</span><br><em data-i18n="system.titleB">Только нужное на старте.</em></h2>
-        <p data-i18n="system.lede">Настоящее Linux-ядро и пользовательское окружение Alpine. C_OS добавляет собственный Launcher, App Center и готовый профиль Sway.</p>
+        <p data-i18n="system.lede">Настоящее Linux-ядро и Alpine userland. C_OS включает существующую оболочку LDE, Sway-композитор и установщик диска.</p>
       </div>
       <div class="feature-grid">
-        <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">Wayland и Sway</h3><p data-i18n="system.cardDesktopCopy">Sway, foot, wofi и waybar формируют лёгкий графический сеанс; приложения можно выбирать отдельно.</p></article>
-        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">C_OS Launcher</h3><p data-i18n="system.cardLauncherCopy">Текстовое меню для старта рабочего стола, сети, App Center и штатной настройки Alpine.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">Оболочка LDE</h3><p data-i18n="system.cardDesktopCopy">LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">C_OS Launcher</h3><p data-i18n="system.cardLauncherCopy">C_OS Launcher остаётся инструментом live-сеанса для сети, App Center и штатной настройки Alpine.</p></article>
         <article class="feature-card"><span class="feature-number">A / 03</span><div class="feature-glyph glyph-plus">+</div><h3 data-i18n="system.cardApps">App Center</h3><p data-i18n="system.cardAppsCopy">Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.</p></article>
       </div>
     </section>
@@ -116,7 +116,7 @@
 
     <section class="checks-section" id="checks" aria-labelledby="checksTitle">
       <div class="wrap checks-content">
-        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Workflow собирает Alpine ISO, проверяет предел 300 000 000 байт и запускает его в QEMU до init. Реальный DHCP, Sway и GPU требуют отдельных проверок.</p></div>
+        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Workflow собирает Alpine ISO, проверяет предел 300 000 000 байт, DHCP и запуск LDE control-сокета в QEMU. Внешний Интернет и реальная GPU требуют отдельных проверок.</p></div>
         <a class="button button-primary" href="https://github.com/ehekufa/C_OS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
       </div>
     </section>

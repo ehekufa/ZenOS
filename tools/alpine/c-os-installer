@@ -1,8 +1,8 @@
 #!/bin/sh
-# Graphical front end for the C_OS KDE Plasma disk installer.
+# Graphical front end for the C_OS LDE disk installer.
 set -u
 
-TITLE="Установка C_OS — KDE Plasma"
+TITLE="Установка C_OS — LDE"
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
 TMP_ROOT=${TMPDIR:-/tmp}
 newline='
@@ -122,18 +122,18 @@ main() {
 
     if ! zenity --question --no-markup --title="$TITLE" --width=600 \
         --ok-label="Продолжить" --cancel-label="Закрыть" \
-        --text="Установщик подготовит Alpine Linux с KDE Plasma, магазином приложений Discover и браузером Firefox.\n\nДля установки нужен Интернет. Во время установки будут скачаны KDE и приложения. После завершения компьютер можно перезагрузить и войти в KDE.\n\nНужно выбрать диск: его содержимое будет полностью удалено. Для KDE рекомендуется диск не меньше 20 ГБ."; then
+        --text="Установщик подготовит Alpine Linux с существующей оболочкой LDE, экраном входа greetd и Firefox.\n\nДля установки нужен Интернет. Во время установки будут загружены системные пакеты и приложения. После завершения компьютер можно перезагрузить и войти в LDE.\n\nНужно выбрать диск: его содержимое будет полностью удалено. Для рабочего стола рекомендуется диск не меньше 12 ГБ."; then
         return 0
     fi
 
-    if ! run_with_progress "Проверяем Интернет и доступность пакетов KDE" \
+    if ! run_with_progress "Проверяем Интернет и доступность пакетов LDE" \
         doas "$ROOT_HELPER" --preflight; then
         return 1
     fi
 
     disk=$(select_disk) || return 0
     form_values=$(zenity --forms --no-markup --title="$TITLE" --width=560 \
-        --text="Создайте первую учетную запись KDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
+        --text="Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
         --add-entry="Ваше имя" \
         --add-entry="Логин (например, user)" \
         --add-entry="Имя компьютера (например, c-os-pc)" \
@@ -206,7 +206,7 @@ EOF
 
     if ! zenity --question --no-markup --title="$TITLE" --width=600 \
         --ok-label="Начать установку" --cancel-label="Назад" \
-        --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, KDE Plasma, Discover с поддержкой Alpine APK, Firefox, Dolphin, Kate и другие базовые приложения. Загрузка может занять некоторое время и зависит от скорости Интернета."; then
+        --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета."; then
         unset password
         return 0
     fi
@@ -220,7 +220,7 @@ EOF
     printf '%s\n' "$disk" "$username" "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
     unset password
 
-    if ! run_with_progress "Устанавливаем систему и загружаем KDE Plasma. Не выключайте компьютер." \
+    if ! run_with_progress "Устанавливаем Alpine Linux и LDE. Не выключайте компьютер." \
         doas "$ROOT_HELPER" --install "$CONFIG_FILE"; then
         return 1
     fi
@@ -230,7 +230,7 @@ EOF
     if [ "$(id -un 2>/dev/null || true)" = c-os-live ]; then
         if zenity --question --no-markup --title="$TITLE" --width=560 \
             --ok-label="Перезагрузить" --cancel-label="Позже" \
-            --text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в KDE под созданной учетной записью. Перезагрузить сейчас?"; then
+            --text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"; then
             doas "$ROOT_HELPER" --reboot || show_error "Не удалось перезагрузить систему автоматически. Перезагрузите ее из меню питания."
         else
             show_info "Система установлена. Перезагрузите компьютер позже и извлеките ISO из виртуального привода."

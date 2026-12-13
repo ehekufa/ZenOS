@@ -1,0 +1,19 @@
+#!/bin/sh
+# greetd launches this script after PAM authenticates an installed C_OS user.
+set -eu
+
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    printf '%s\n' "C_OS desktop: PAM did not create XDG_RUNTIME_DIR; check pam-rundir." >&2
+    exit 1
+fi
+export XDG_RUNTIME_DIR
+export XDG_CURRENT_DESKTOP=LDE
+export XDG_SESSION_TYPE=wayland
+
+exec dbus-run-session sway --config /etc/sway/config

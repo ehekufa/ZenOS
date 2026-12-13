@@ -6,12 +6,14 @@ ALPINE_BRANCH ?= $(ALPINE_VERSION)-stable
 ISO_MAX_BYTES ?= 300000000
 PYTHON ?= python3
 
-.PHONY: help alpine-test test alpine-iso
+.PHONY: help alpine-test lde-test test alpine-iso
 
 help:
 	@printf '%s\n' \
 	  'C_OS Linux — Alpine x86_64' \
-	  '  make alpine-test  Run Alpine helper tests and syntax checks' \
+	  '  make alpine-test  Run C_OS Alpine helper tests and syntax checks' \
+	  '  make lde-test     Run the vendored LDE tests (requires Pillow)' \
+	  '  make test         Run both helper and LDE regression suites' \
 	  '  make alpine-iso   Build the bootable Alpine ISO (requires Alpine root or Docker)' \
 	  '' \
 	  'Variables: ALPINE_VERSION=$(ALPINE_VERSION) ALPINE_BRANCH=$(ALPINE_BRANCH) ISO_MAX_BYTES=$(ISO_MAX_BYTES)'
@@ -27,13 +29,19 @@ alpine-test:
 		tools/alpine/c-os-app-center \
 		tools/alpine/c-os-install-root \
 		tools/alpine/c-os-installer \
+		tools/alpine/c-os-lde-session \
 		tools/alpine/c-os-live-session \
-		tools/alpine/c-os-live-kde \
+		tools/alpine/c-os-packages.sh \
+		tools/alpine/c-os-user-session \
 		tools/alpine/c-os-launcher \
 		tools/alpine/genapkovl-cos.sh \
-		tools/alpine/mkimg.zz_c_os.sh
+		tools/alpine/mkimg.zz_c_os.sh \
+		vendor/LDE/install.sh
 
-test: alpine-test
+lde-test:
+	$(MAKE) -C vendor/LDE test PYTHON='$(PYTHON)'
+
+test: alpine-test lde-test
 
 alpine-iso:
 	ALPINE_VERSION='$(ALPINE_VERSION)' \

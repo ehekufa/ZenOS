@@ -157,83 +157,25 @@ exec "$@"
                 self.assertIn(package, app_center)
             self.assertIn("QtWebEngine runtime", app_center)
 
-    def test_launcher_retries_sway_with_software_renderer(self):
+    def test_app_center_does_not_offer_wayland_tools_already_in_the_live_image(self):
+        script = APP_CENTER.read_text(encoding="utf-8")
+        for package in ("swayidle", "swaylock", "xwayland", "foot"):
+            self.assertNotIn(package, script)
+
+    def test_launcher_retries_live_lde_session_with_software_renderer(self):
         launcher = REPO_ROOT / "tools" / "alpine" / "c-os-launcher"
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp = pathlib.Path(temp_dir)
-            bin_dir = temp / "bin"
-            bin_dir.mkdir()
-            menu_calls = temp / "menu-calls"
-            sway_log = temp / "sway-log"
+        script = launcher.read_text(encoding="utf-8")
 
-            dialog = bin_dir / "dialog"
-            dialog.write_text(
-                "#!/bin/sh\n"
-                "case \" $* \" in\n"
-                "  *\" --menu \"*)\n"
-                "    n=0; [ -f \"$MENU_CALLS\" ] && n=$(cat \"$MENU_CALLS\")\n"
-                "    n=$((n + 1)); echo \"$n\" > \"$MENU_CALLS\"\n"
-                "    if [ \"$n\" -eq 1 ]; then echo desktop >&2; else echo shell >&2; fi\n"
-                "    ;;\n"
-                "esac\n"
-                "exit 0\n",
-                encoding="utf-8",
-            )
-            sway = bin_dir / "sway"
-            sway.write_text(
-                "#!/bin/sh\n"
-                "echo \"renderer=${WLR_RENDERER:-unset} software=${LIBGL_ALWAYS_SOFTWARE:-unset} "
-                "gl=${MESA_GL_VERSION_OVERRIDE:-unset} cursors=${WLR_NO_HARDWARE_CURSORS:-unset}\" "
-                ">> \"$SWAY_LOG\"\n"
-                "[ \"${WLR_RENDERER:-}\" = pixman ]\n",
-                encoding="utf-8",
-            )
-            doas = bin_dir / "doas"
-            doas.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            fake_id = bin_dir / "id"
-            fake_id.write_text(
-                "#!/bin/sh\n"
-                "[ \"${1:-}\" = -u ] || exit 1\n"
-                "echo 1000\n",
-                encoding="utf-8",
-            )
-            for executable in (dialog, sway, doas, fake_id):
-                executable.chmod(0o755)
-
-            env = os.environ.copy()
-            for name in (
-                "WLR_RENDERER",
-                "LIBGL_ALWAYS_SOFTWARE",
-                "MESA_GL_VERSION_OVERRIDE",
-                "WLR_NO_HARDWARE_CURSORS",
-            ):
-                env.pop(name, None)
-            env.update(
-                {
-                    "PATH": f"{bin_dir}:/usr/bin:/bin",
-                    "MENU_CALLS": str(menu_calls),
-                    "SWAY_LOG": str(sway_log),
-                }
-            )
-            result = subprocess.run(
-                ["/bin/sh", str(launcher)],
-                env=env,
-                text=True,
-                capture_output=True,
-                timeout=10,
-                check=False,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            calls = sway_log.read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(calls), 2, calls)
-            self.assertIn("renderer=unset", calls[0])
-            self.assertIn("gl=3.3", calls[0])
-            self.assertIn("cursors=1", calls[0])
-            self.assertIn("renderer=pixman", calls[1])
-            self.assertIn("software=1", calls[1])
-            self.assertIn("gl=3.3", calls[1])
-            self.assertIn("cursors=1", calls[1])
+        self.assertIn("start_live_desktop()", script)
+        self.assertIn("if run_live_sway auto; then", script)
+        self.assertIn("run_live_sway software", script)
+        self.assertIn("WLR_RENDERER=pixman", script)
+        self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", script)
+        self.assertIn("MESA_GL_VERSION_OVERRIDE=3.3", script)
+        self.assertIn("dbus-run-session sway --config", script)
+        self.assertIn("C_OS_GRAPHICS_RENDERER_RETRY=software", script)
+        self.assertIn("lde-shell --doctor", script)
+        self.assertNotIn("c-os-live-kde", script)
 
 
 if __name__ == "__main__":

@@ -46,30 +46,26 @@ repo_base="https://dl-cdn.alpinelinux.org/alpine/v$ALPINE_VERSION"
 APK_REPOSITORIES=$BUILD_ROOT/build-repositories
 printf '%s\n' "$repo_base/main" "$repo_base/community" > "$APK_REPOSITORIES"
 
+# Keep package IDs in one manifest so the ISO profile, installer preflight,
+# and disk-installed system resolve the same LDE/runtime stack.
+. "$ROOT_DIR/tools/alpine/c-os-packages.sh"
+
 # Cache package archives in the workspace so repeated image builds avoid
-# downloading and unpacking the same Alpine packages.
+# downloading and unpacking the same Alpine packages. The extra packages are
+# build-host helpers for generating the LDE shortcut config and layer-shell
+# protocol; only the profile's apks list is placed in the ISO repository.
 apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" update
 apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" --cache-packages add \
-    abuild alpine-conf apk-tools git python3 fakeroot grub-efi mtools mkinitfs squashfs-tools xorriso
+    abuild alpine-conf apk-tools git python3 fakeroot grub-efi mtools mkinitfs squashfs-tools xorriso \
+    pkgconf py3-pillow py3-wayland font-dejavu wayland-dev wayland-protocols
 
-# Resolve the installed KDE desktop plus optional App Center choices against
-# the selected repositories without installing the large desktop/app catalog.
-apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" add --simulate --no-progress \
-    alpine-base alpine-conf ca-certificates doas dbus zenity \
-    plasma-desktop-meta discover discover-backend-apk plasma-setup plasma-welcome \
-    sddm sddm-openrc xorg-server \
-    networkmanager networkmanager-openrc elogind elogind-openrc dbus-openrc \
-    sfdisk e2fsprogs linux-virt syslinux grub-efi dosfstools \
-    dolphin konsole kate ark gwenview okular spectacle kcalc \
-    firefox falkon netsurf thunderbird aerc obs-studio \
-    dino nheko mumble weechat profanity irssi mpv wf-recorder \
-    mesa-dri-gallium mesa-egl mesa-gl mesa-gles mesa-gbm \
-    mesa-vulkan-swrast mesa-vulkan-ati mesa-vulkan-intel \
-    mesa-vulkan-nouveau mesa-vulkan-virtio vulkan-loader vulkan-tools \
-    linux-firmware-amdgpu linux-firmware-intel linux-firmware-nvidia \
-    linux-firmware-realtek linux-firmware-brcm \
-    linux-firmware-ath10k linux-firmware-ath11k linux-firmware-ath12k \
-    linux-firmware-mediatek iw wpa_supplicant
+# Resolve the complete live and installed LDE package sets, disk tools, and
+# optional App Center choices against the selected repositories before build.
+# Intentional word splitting: these are fixed package IDs from the manifest.
+# shellcheck disable=SC2086
+apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" add \
+    --simulate --no-progress $C_OS_LIVE_PACKAGES $C_OS_DESKTOP_PACKAGES \
+    $C_OS_DISK_PACKAGES $C_OS_OPTIONAL_PACKAGES
 
 # Keep modloop xz compression parallel on CI runners.
 MKSQUASHFS_PROCESSORS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || \
@@ -165,6 +161,8 @@ echo "Using Alpine's prebuilt linux-virt kernel; no kernel compilation is perfor
 
 (
     cd "$ROOT_DIR"
+    C_OS_REPO_ROOT=$ROOT_DIR
+    export C_OS_REPO_ROOT
     "$APORTS_DIR/scripts/mkimage.sh" \
         --arch x86_64 \
         --profile c_os \

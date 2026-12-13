@@ -9,12 +9,14 @@ on:
       - "Makefile"
       - "tools/alpine/**"
       - "tests/test_alpine_*.py"
+      - "vendor/LDE/**"
   pull_request:
     paths:
       - ".github/workflows/build-iso.yml"
       - "Makefile"
       - "tools/alpine/**"
       - "tests/test_alpine_*.py"
+      - "vendor/LDE/**"
   workflow_dispatch:
 
 permissions:
@@ -46,12 +48,20 @@ jobs:
             build/alpine-c-os-3.25/aports
             build/alpine-c-os-3.25/work
             build/alpine-c-os-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-live-kde') }}-${{ github.sha }}
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-${{ github.sha }}
           restore-keys: |
-            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-live-kde') }}-
+            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-
 
       - name: Run Alpine helper tests
         run: make alpine-test
+
+      - name: Install the vendored LDE test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lde-test-venv"
+          "$RUNNER_TEMP/lde-test-venv/bin/python" -m pip install --disable-pip-version-check Pillow
+
+      - name: Run vendored LDE regression tests
+        run: make lde-test PYTHON="$RUNNER_TEMP/lde-test-venv/bin/python"
 
       - name: Build Alpine-based C_OS image (300 MB maximum)
         id: build_alpine
@@ -159,4 +169,4 @@ jobs:
             build/alpine-c-os-3.25/aports
             build/alpine-c-os-3.25/work
             build/alpine-c-os-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-live-kde') }}-${{ github.sha }}
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session') }}-${{ github.sha }}
