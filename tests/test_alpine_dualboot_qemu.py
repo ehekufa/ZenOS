@@ -66,6 +66,8 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("PRETTY_NAME=\"ZenOS Linux", TEST_INSTALLER)
         self.assertIn("GRUB_DISTRIBUTOR=\"ZenOS\"", TEST_INSTALLER)
         self.assertIn("missing_glibc_loader", TEST_INSTALLER)
+        self.assertIn('[ -L "$ROOT_MOUNT/lib/ld-linux-x86-64.so.2" ]', TEST_INSTALLER)
+        self.assertIn("missing_glibc_loader_payload", TEST_INSTALLER)
         self.assertIn("cannot_execute_glibc_loader", TEST_INSTALLER)
         self.assertIn("wrong_glibc_loader_version", TEST_INSTALLER)
         self.assertIn("missing_glibc_repository", TEST_INSTALLER)

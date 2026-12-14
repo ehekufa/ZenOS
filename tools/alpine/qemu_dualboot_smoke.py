@@ -125,7 +125,9 @@ for package in glibc glibc-bin glibc-dev glibc-i18n; do
     grep -Fqx "P:$package" "$ROOT_MOUNT/lib/apk/db/installed" || \
         fail_test "missing_installed_package_$package"
 done
-[ -e "$ROOT_MOUNT/lib/ld-linux-x86-64.so.2" ] || fail_test missing_glibc_loader
+[ -L "$ROOT_MOUNT/lib/ld-linux-x86-64.so.2" ] || fail_test missing_glibc_loader
+[ -s "$ROOT_MOUNT/usr/glibc-compat/lib/ld-linux-x86-64.so.2" ] || \
+    fail_test missing_glibc_loader_payload
 glibc_loader_version=$(chroot "$ROOT_MOUNT" /lib/ld-linux-x86-64.so.2 --version 2>&1) || \
     fail_test cannot_execute_glibc_loader
 printf '%s\n' "$glibc_loader_version" | grep -Fq '2.44' || fail_test wrong_glibc_loader_version
