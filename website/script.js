@@ -8,7 +8,7 @@ const copy = {
     "nav.apps": "Приложения",
     "nav.checks": "Проверки",
     "nav.builds": "Сборки",
-    "language.label": "Switch to English",
+    "language.label": "Сменить язык сайта",
     "menu.label": "Открыть меню",
     "menu.close": "Закрыть меню",
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
@@ -67,6 +67,8 @@ const copy = {
     "checks.titleA": "Измеряем образ.",
     "checks.titleB": "Не обещаем на словах.",
     "checks.copy": "Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
+    "checks.statMeasured": "Замер образа (LTS + firmware)",
+    "checks.statCap": "CI-лимит",
     "checks.action": "Смотреть CI и артефакты",
     "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
   },
@@ -79,7 +81,7 @@ const copy = {
     "nav.apps": "Apps",
     "nav.checks": "Checks",
     "nav.builds": "Builds",
-    "language.label": "Switch to Russian",
+    "language.label": "Change website language",
     "menu.label": "Open menu",
     "menu.close": "Close menu",
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
@@ -137,6 +139,8 @@ const copy = {
     "checks.titleA": "Measure the image.",
     "checks.titleB": "Don't just promise.",
     "checks.copy": "Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
+    "checks.statMeasured": "Measured image (LTS + firmware)",
+    "checks.statCap": "CI size cap",
     "checks.action": "View CI and artifacts",
     "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
   },
@@ -207,6 +211,8 @@ const copy = {
     "checks.titleA": "Medimos la imagen.",
     "checks.titleB": "No hacemos promesas vacías.",
     "checks.copy": "Antes de añadir el repositorio APK local de glibc, la ISO con kernel LTS y firmware completo medía 595 591 168 bytes; la imagen actualizada aún debe volver a medirse. El límite de CI es 750 000 000 bytes. QEMU comprueba DHCP, el inicio de LDE y la instalación; el hardware real requiere pruebas aparte.",
+    "checks.statMeasured": "ISO medida (LTS + firmware)",
+    "checks.statCap": "Límite de CI",
     "checks.action": "Ver CI y artefactos",
     "footer.note": "Un sistema experimental basado en Alpine Linux. Prueba la ISO en una máquina virtual."
   }
@@ -269,4 +275,27 @@ menuToggle?.addEventListener("click", () => {
   siteNav?.classList.toggle("is-open", open);
 });
 siteNav?.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu();
+});
+
 setLanguage(language);
+
+/* Reveal sections as they enter the viewport; keep a no-observer fallback. */
+const revealItems = document.querySelectorAll("[data-reveal]");
+if (revealItems.length) {
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    revealItems.forEach((item) => observer.observe(item));
+  } else {
+    revealItems.forEach((item) => item.classList.add("is-visible"));
+  }
+}

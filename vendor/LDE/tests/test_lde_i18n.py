@@ -1,5 +1,6 @@
 """Localization defaults, persisted language selection, and shared strings."""
 
+import ast
 import json
 import pathlib
 import re
@@ -52,6 +53,33 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(translate("Settings", "ru"), "Настройки")
         self.assertEqual(translate("application-specific release note", "es"),
                          "application-specific release note")
+
+    def test_translation_catalogs_have_no_duplicate_source_keys(self):
+        source_path = pathlib.Path(__file__).resolve().parents[1] / "lde" / "i18n.py"
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        catalogs = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+                continue
+            names = {target.id for target in node.targets if isinstance(target, ast.Name)}
+            for name in names & {"_EN", "_ES"}:
+                keys = [ast.literal_eval(key) for key in node.value.keys]
+                duplicates = sorted({key for key in keys if keys.count(key) > 1})
+                self.assertFalse(duplicates, f"Duplicate {name} keys: {duplicates}")
+                catalogs[name] = True
+        self.assertEqual(set(catalogs), {"_EN", "_ES"})
+
+    def test_ambiguous_keyboard_labels_have_context_specific_translations(self):
+        cases = {
+            "Выбор в меню": ("Menu selection", "Selección en el menú"),
+            "Выход": ("Exit", "Salir"),
+            "Переключение окон": ("Window switching", "Cambiar de ventana"),
+            "Переключатель окон": ("Window switcher", "Selector de ventanas"),
+        }
+        for source, (english, spanish) in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(translate(source, "en"), english)
+                self.assertEqual(translate(source, "es"), spanish)
 
     def test_dynamic_status_strings_translate_without_losing_values(self):
         self.assertEqual(translate("Новая версия: v2.1", "en"), "New version: v2.1")
