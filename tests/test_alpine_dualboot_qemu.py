@@ -51,6 +51,11 @@ class AlpineDualBootQemuTests(unittest.TestCase):
         self.assertIn("C_OS_DUALBOOT_TEST_PASS", TEST_INSTALLER)
         self.assertIn("C_OS_DUALBOOT_TEST_INSTALL_LOG_TAIL_BEGIN", TEST_INSTALLER)
         self.assertIn("tail -c 2500", TEST_INSTALLER)
+        fail_test = TEST_INSTALLER.split("fail_test() {", 1)[1].split("\n}", 1)[0]
+        self.assertLess(
+            fail_test.index("C_OS_DUALBOOT_TEST_INSTALL_LOG_TAIL_END"),
+            fail_test.index('serial "C_OS_DUALBOOT_TEST_FAIL=$reason"'),
+        )
         self.assertIn("EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
         self.assertIn("EFI/BOOT/BOOTX64.EFI", TEST_INSTALLER)
         self.assertIn("chainloader /EFI/Microsoft/Boot/bootmgfw.efi", TEST_INSTALLER)
