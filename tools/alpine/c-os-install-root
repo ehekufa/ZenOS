@@ -838,7 +838,7 @@ EOF
 }
 
 # Alpine setup-disk rewrites /etc/default/grub and hard-codes the EFI vendor
-# directory; patch a temporary copy so full-disk installs retain ZenOS branding.
+# directory; patch a temporary copy for ZenOS branding and glibc installation.
 prepare_zenos_setup_disk() {
     setup_disk_source=$(command -v setup-disk 2>/dev/null) || \
         fail "Alpine setup-disk is unavailable"
@@ -861,6 +861,84 @@ prepare_zenos_setup_disk() {
 GRUB_DISTRIBUTOR="ZenOS"' \
         "$setup_disk_source" > "$ZENOS_SETUP_DISK" || \
         fail "could not prepare Alpine setup-disk for ZenOS branding"
+
+    # setup-disk resolves overlay packages from APKINDEX before it installs
+    # the APKs staged in that overlay. For the noarch glibc-i18n archive it can
+    # report a stale index, so install the pinned glibc APKs from explicit files
+    # after the base system is bootstrapped instead.
+    export C_OS_GLIBC_PACKAGES
+    python3 - "$ZENOS_SETUP_DISK" <<'PY'
+from pathlib import Path
+import sys
+
+script = Path(sys.argv[1])
+text = script.read_text()
+world_marker = 'local pkgs="$(grep -h -v -w sfdisk'
+if text.count(world_marker) != 1:
+    raise SystemExit("expected one setup-disk package-world assembly point")
+world_filter = """
+    # Defer pinned third-party glibc packages until the base root exists.
+    for glibc_package in $C_OS_GLIBC_PACKAGES; do
+        for world_file in "$mnt/etc/apk/world" "$mnt/var/lib/apk/world"; do
+            [ -f "$world_file" ] || continue
+            awk -v package="$glibc_package" '
+                $0 == package { next }
+                substr($0, 1, length(package)) == package &&
+                    substr($0, length(package) + 1, 1) ~ /[=<>~@]/ { next }
+                { print }
+            ' "$world_file" > "$world_file.zenos"
+            mv "$world_file.zenos" "$world_file"
+        done
+    done
+
+"""
+text = text.replace(world_marker, world_filter + world_marker, 1)
+
+install_marker = "return $ret\n}\n\nunmount_partitions"
+if text.count(install_marker) != 1:
+    raise SystemExit("expected one setup-disk mounted-root install completion point")
+install_hook = """
+    if [ "$ret" -eq 0 ]; then
+        local glibc_apks=
+        local glibc_package glibc_apk candidate
+        for glibc_package in $C_OS_GLIBC_PACKAGES; do
+            glibc_apk=
+            for candidate in /usr/share/zenos/glibc-apk/x86_64/"$glibc_package"-2.44-r*.apk; do
+                [ -s "$candidate" ] || continue
+                glibc_apk=$candidate
+                break
+            done
+            if [ -z "$glibc_apk" ]; then
+                echo "Pinned glibc APK is missing for $glibc_package" >&2
+                return 1
+            fi
+            glibc_apks="$glibc_apks $glibc_apk"
+        done
+        # Intentional word splitting: these are fixed package IDs and archive paths.
+        init_chroot_mounts "$mnt" || return 1
+        if ! apk add --root "$mnt" --no-progress $repoflags $glibc_apks; then
+            cleanup_chroot_mounts "$mnt"
+            return 1
+        fi
+        cleanup_chroot_mounts "$mnt" || return 1
+        for glibc_package in $C_OS_GLIBC_PACKAGES; do
+            awk -v package="$glibc_package" '
+                $0 == package { next }
+                substr($0, 1, length(package)) == package &&
+                    substr($0, length(package) + 1, 1) ~ /[=<>~@]/ { next }
+                { print }
+            ' "$mnt/etc/apk/world" > "$mnt/etc/apk/world.zenos" || return 1
+            echo "$glibc_package" >> "$mnt/etc/apk/world.zenos"
+            mv "$mnt/etc/apk/world.zenos" "$mnt/etc/apk/world" || return 1
+        done
+    fi
+"""
+text = text.replace(install_marker, install_hook + install_marker, 1)
+script.write_text(text)
+PY
+    grep -Fq 'Defer pinned third-party glibc packages' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'apk add --root "$mnt" --no-progress $repoflags $glibc_apks' "$ZENOS_SETUP_DISK" || \
+        fail "could not prepare setup-disk to install the pinned glibc APK files"
     sh -n "$ZENOS_SETUP_DISK" || \
         fail "the ZenOS setup-disk helper has invalid shell syntax"
 
@@ -981,6 +1059,7 @@ install_dualboot_system() {
     # shellcheck disable=SC2086
     apk add --no-progress sfdisk e2fsprogs dosfstools grub-efi $C_OS_DUALBOOT_PACKAGES || \
         fail "could not install the UEFI dual-boot tools"
+    prepare_zenos_setup_disk
     ensure_efi_variables_mounted
     nvram_before=$(efibootmgr -v 2>&1) || \
         fail "UEFI boot variables are unavailable; no partition has been formatted"
@@ -1011,7 +1090,7 @@ install_dualboot_system() {
 
     message "Installing Alpine Linux and LDE into the selected root partition without changing the partition table..."
     set +e
-    setup-disk -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"
+    /bin/sh "$ZENOS_SETUP_DISK" -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"
     install_status=$?
     set -e
     [ "$install_status" -eq 0 ] || \

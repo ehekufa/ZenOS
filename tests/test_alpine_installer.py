@@ -234,6 +234,47 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             installer.index('doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"'),
         )
 
+    def test_setup_disk_defers_pinned_glibc_apks_until_after_base_install(self):
+        helper = ROOT_HELPER.read_text()
+        marker = "python3 - \"$ZENOS_SETUP_DISK\" <<'PY'\n"
+        start = helper.index(marker) + len(marker)
+        end = helper.index("\nPY\n    grep -Fq 'Defer pinned third-party glibc packages'", start)
+        patch_script = helper[start:end]
+        fixture = '''#!/bin/sh
+install_mounted_root() {
+    local pkgs="$(grep -h -v -w sfdisk "$mnt"/etc/apk/world \\
+        "$mnt"/var/lib/apk/world 2>/dev/null)"
+    apk add --root "$mnt" $pkgs
+    local ret=$?
+    cleanup_chroot_mounts "$mnt"
+    return $ret
+}
+
+unmount_partitions() {
+    :
+}
+'''
+        with tempfile.TemporaryDirectory() as temp_dir:
+            setup_disk = Path(temp_dir) / "setup-disk"
+            setup_disk.write_text(fixture)
+            subprocess.run(
+                [sys.executable, "-c", patch_script, str(setup_disk)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            patched = setup_disk.read_text()
+            self.assertLess(
+                patched.index("Defer pinned third-party glibc packages"),
+                patched.index('local pkgs="$(grep -h -v -w sfdisk'),
+            )
+            self.assertLess(
+                patched.index('cleanup_chroot_mounts "$mnt"'),
+                patched.index('apk add --root "$mnt" --no-progress $repoflags $glibc_apks'),
+            )
+            self.assertIn('apk add --root "$mnt" --no-progress $repoflags $glibc_apks', patched)
+            subprocess.run(["sh", "-n", str(setup_disk)], check=True)
+
     def test_dualboot_helper_formats_only_the_root_partition_and_keeps_windows_boot_paths(self):
         helper = ROOT_HELPER.read_text()
         dualboot = helper.split("install_dualboot_system() {", 1)[1].split(
@@ -246,7 +287,12 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn('mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition"', dualboot)
         self.assertLess(dualboot.index("ensure_efi_variables_mounted"), dualboot.index("mkfs.ext4"))
         self.assertLess(dualboot.index("efibootmgr -v"), dualboot.index("mkfs.ext4"))
-        self.assertIn('setup-disk -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"', dualboot)
+        self.assertIn("prepare_zenos_setup_disk", dualboot)
+        self.assertIn('/bin/sh "$ZENOS_SETUP_DISK" -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"', dualboot)
+        self.assertIn("export C_OS_GLIBC_PACKAGES", helper)
+        self.assertIn('local pkgs="$(grep -h -v -w sfdisk', helper)
+        self.assertIn('apk add --root "$mnt" --no-progress $repoflags $glibc_apks', helper)
+        self.assertIn('/usr/share/zenos/glibc-apk/x86_64/"$glibc_package"-2.44-r*.apk', helper)
         self.assertIn("vmlinuz-lts", dualboot)
         self.assertIn('sfdisk --dump "$install_disk"', dualboot)
         self.assertIn('blkid -p "$install_root_partition"', dualboot)
