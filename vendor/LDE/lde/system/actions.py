@@ -13,6 +13,7 @@ from . import proc, sysinfo
 from .timezones import (can_apply_system_timezone, process_env,
                         set_system_timezone, validate_zone)
 from .sway_ipc import SwayError
+from .updater import SystemUpdater
 
 
 @dataclass
@@ -38,6 +39,7 @@ class Actions:
         self.on_settings_changed = on_settings_changed
         self._volume = sysinfo.Reading(None, False)
         self._brightness = sysinfo.Reading(None, False)
+        self.updater = SystemUpdater()
         self.refresh_readings()
 
     # --- данные ---------------------------------------------------------
@@ -69,6 +71,14 @@ class Actions:
         if proc.spawn(["foot", "-e", "doas", "nmtui"]):
             return Result.success("Открываю настройки Ethernet и Wi-Fi")
         return Result.failure("Не удалось открыть настройки сети")
+
+    def check_system_updates(self) -> Result:
+        started, message = self.updater.start_check()
+        return Result.success(message) if started else Result.failure(message)
+
+    def install_system_update(self) -> Result:
+        started, message = self.updater.start_install()
+        return Result.success(message) if started else Result.failure(message)
 
     # --- окна -----------------------------------------------------------
     def focus_window(self, con_id) -> Result:

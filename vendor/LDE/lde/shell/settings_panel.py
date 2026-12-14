@@ -158,7 +158,8 @@ class SettingsPanel:
             return 4 * (P(24) + P(26)) + 3 * P(60) + 2 * P(50) + P(160)
         if section == "behavior":
             return P(26) + P(68) + P(26) + 2 * P(60) + P(24) + 6 * P(26) + P(40)
-        return P(26) + 7 * P(44) + P(52) + P(26) + P(60) + P(26) + P(68) + P(40)
+        return (P(26) + 8 * P(44) + P(52) + P(50) + P(26) + P(68)
+                + P(26) + P(220) + P(24))
 
     # --- Оформление ------------------------------------------------------
     def _render_theme(self, canvas, layer, x0, top, x1, bottom):
@@ -375,6 +376,12 @@ class SettingsPanel:
         y = top
         memory = sysinfo.memory()
         os_release = sysinfo.os_release()
+        updater = getattr(ctx.actions, "updater", None)
+        update_state = updater.snapshot() if updater is not None else {
+            "current_version": "—", "phase": "unsupported",
+            "message": "Системное обновление недоступно.", "notes": [],
+            "can_install": False, "install_reason": "",
+        }
         sway_version = "—"
         if ctx.state.compositor_connected:
             try:
@@ -384,11 +391,14 @@ class SettingsPanel:
             sway_version = version.get("human_readable", "подключён") \
                 if isinstance(version, dict) and version else "подключён"
 
+        from lde import __version__ as lde_version
+
         rows = (
             ("Система", os_release.get("PRETTY_NAME", "ZenOS Linux")),
+            ("Версия ZenOS", update_state.get("current_version", "—")),
             ("Ядро", sysinfo.kernel()),
             ("Композитор", f"Sway {sway_version}".strip()),
-            ("Оболочка", "LDE 1.0 (Python)"),
+            ("Оболочка", f"LDE {lde_version} (Python)"),
             ("Память", f"{memory.get('used_mb', 0)} / {memory.get('total_mb', 0)} МБ"
                        f" ({memory.get('percent', 0)}%)" if memory else "—"),
             ("Время работы", sysinfo.uptime()),
@@ -453,8 +463,92 @@ class SettingsPanel:
                 canvas.text((box[0] + P(12), box[3] + P(10)), hint or "недоступно",
                             theme.metric("font_small") - 1, theme.color("text_faint"))
         y += P(68)
-        canvas.text((x0, y), "Настройки хранятся локально; интернет не требуется.",
-                    theme.metric("font_small"), theme.color("text_faint"))
+        widgets.section_label(canvas, (x0, y), theme, "Обновление системы")
+        y += P(26)
+
+        phase = update_state.get("phase", "idle")
+        expanded = phase in (
+            "available", "current", "starting", "downloading", "verifying",
+            "updating_packages", "installing_files", "restarting", "done",
+        ) and bool(update_state.get("latest_version"))
+        card_height = P(220) if expanded else P(170)
+        update_box = (x0, y, x1, y + card_height)
+        canvas.rounded(update_box, P(12), theme.color("surface_raised"))
+        canvas.text((x0 + P(14), y + P(16)),
+                    f"Текущая версия ZenOS {update_state.get('current_version', '—')}",
+                    size, theme.color("text"), bold=True)
+        status_color = (theme.color("accent") if phase == "available" else
+                        theme.color("danger") if phase == "failed" else
+                        theme.color("text_dim"))
+        canvas.ellipsized((x0 + P(14), y + P(40)), update_state.get("message", ""),
+                          theme.metric("font_small"), status_color,
+                          x1 - x0 - P(28), anchor="lm")
+        detail_y = y + P(60)
+        if update_state.get("latest_version") and phase in (
+                "available", "current", "starting", "downloading", "verifying",
+                "updating_packages", "installing_files", "restarting", "done"):
+            release_text = (f"Новая версия: {update_state['latest_version']}"
+                            if phase == "available" else
+                            f"Релиз: {update_state['latest_version']}")
+            canvas.text((x0 + P(14), detail_y), release_text,
+                        theme.metric("font_small"), theme.color("text"))
+            detail_y += P(20)
+            if phase in ("available", "current"):
+                for line in update_state.get("notes", [])[:3]:
+                    canvas.ellipsized((x0 + P(14), detail_y), line,
+                                      theme.metric("font_small") - 1,
+                                      theme.color("text_dim"), x1 - x0 - P(28), anchor="lm")
+                    detail_y += P(18)
+        elif phase in ("idle", "no_release", "unsupported"):
+            canvas.ellipsized((x0 + P(14), detail_y),
+                              "Обновляет Alpine APK и системные файлы LDE/ZenOS.",
+                              theme.metric("font_small"), theme.color("text_dim"),
+                              x1 - x0 - P(28), anchor="lm")
+
+        if phase in ("starting", "downloading", "verifying", "updating_packages",
+                     "installing_files", "restarting"):
+            progress = max(0.0, min(1.0, float(update_state.get("progress", 0.0))))
+            bar = (x0 + P(14), y + P(116), x1 - P(14), y + P(124))
+            canvas.rounded(bar, P(4), theme.with_alpha("text", 30))
+            if progress > 0:
+                canvas.accent_gradient((bar[0], bar[1],
+                                        bar[0] + (bar[2] - bar[0]) * progress, bar[3]),
+                                       P(4), theme)
+
+        check_enabled = phase not in ("checking", "starting", "downloading", "verifying",
+                                      "updating_packages", "installing_files", "restarting")
+        button_y = y + P(134 if expanded else 82)
+        check_box = (x0 + P(14), button_y, x1 - P(14), button_y + P(34))
+        check_hover = _hover(ctx, "update.check", None)
+        canvas.rounded(check_box, P(9), theme.with_alpha(
+            "accent", 32 if check_hover and check_enabled else 20))
+        check_label = "Проверяю GitHub…" if phase == "checking" else "Проверить обновления"
+        canvas.text(((check_box[0] + check_box[2]) / 2,
+                     (check_box[1] + check_box[3]) / 2), check_label,
+                    theme.metric("font_small"),
+                    theme.color("accent") if check_enabled else theme.color("text_faint"),
+                    anchor="mm")
+        if check_enabled and updater is not None and not updater.live_session:
+            ctx.hit(check_box, "update.check", None, hits=layer)
+
+        if phase == "available":
+            if update_state.get("can_install"):
+                install_box = (x0 + P(14), button_y + P(40),
+                               x1 - P(14), button_y + P(74))
+                install_hover = _hover(ctx, "update.install", None)
+                canvas.rounded(install_box, P(9), theme.with_alpha(
+                    "accent", 68 if install_hover else 48))
+                canvas.text(((install_box[0] + install_box[2]) / 2,
+                             (install_box[1] + install_box[3]) / 2),
+                            f"Загрузить и установить {update_state.get('latest_version', '')}",
+                            theme.metric("font_small"), theme.color("accent"), anchor="mm")
+                ctx.hit(install_box, "update.install", None, hits=layer)
+            else:
+                reason = update_state.get("install_reason", "")
+                if reason:
+                    canvas.ellipsized((x0 + P(14), button_y + P(50)), reason,
+                                      theme.metric("font_small") - 1,
+                                      theme.color("text_faint"), x1 - x0 - P(28), anchor="lm")
 
 
 def _accent_list():

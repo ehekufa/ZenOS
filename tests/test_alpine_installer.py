@@ -149,7 +149,8 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertNotIn("c-os-live-kde", overlay)
         self.assertNotIn("C_OS_KDE", overlay)
 
-        sway_config = overlay.split("cat > \"$tmp/etc/sway/config\" <<'EOF'\n", 1)[1].split("\nEOF", 1)[0]
+        self.assertIn('defaults/sway-config" \\\n    "$tmp/etc/sway/config"', overlay)
+        sway_config = (ROOT / "tools/alpine/defaults/sway-config").read_text()
         self.assertIn("exec /usr/local/bin/c-os-lde-session", sway_config)
         self.assertIn("lde-shortcuts.conf", sway_config)
         self.assertNotIn("exec_always waybar", sway_config)

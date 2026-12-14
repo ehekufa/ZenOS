@@ -471,6 +471,36 @@ class SettingsPanelTests(LdeTestCase):
         self.click_hit(desktop, "settings.close")
         self.assertIsNone(desktop.state.overlay)
 
+    def test_system_update_buttons_dispatch_and_show_release_notes(self):
+        from lde.system.actions import Result
+
+        desktop = self.desktop()
+        desktop.actions.updater.snapshot = lambda: {
+            "current_version": "0.1.0", "phase": "available",
+            "message": "Доступна новая версия ZenOS v0.2.0.",
+            "latest_version": "v0.2.0", "latest_title": "ZenOS v0.2.0",
+            "notes": ["• Обновление APK", "• Защита настроек"],
+            "can_install": True, "install_reason": "",
+            "progress": 0.0,
+        }
+        checked = []
+        installed = []
+        desktop.actions.check_system_updates = lambda: (
+            checked.append(True) or Result.success("Проверка запущена")
+        )
+        desktop.actions.install_system_update = lambda: (
+            installed.append(True) or Result.success("Обновление запущено")
+        )
+        self.open_settings(desktop, "system")
+        desktop.render_frame()
+
+        self.assertTrue(any(hit.action == "update.check" for hit in desktop._all_hits()))
+        self.assertTrue(any(hit.action == "update.install" for hit in desktop._all_hits()))
+        self.click_hit(desktop, "update.check")
+        self.assertEqual(checked, [True])
+        self.click_hit(desktop, "update.install")
+        self.assertEqual(installed, [True])
+
 
 class LayoutTests(LdeTestCase):
     def test_common_resolutions(self):

@@ -148,19 +148,10 @@ tty6::respawn:/sbin/getty 38400 tty6
 ::shutdown:/sbin/openrc shutdown
 EOF
 
-cat > "$tmp/etc/sway/config" <<'EOF'
-set $mod Mod4
-font monospace 10
-# LDE draws the panel, application menu, and wallpaper; do not start Waybar or Wofi.
-
-bindsym $mod+Shift+Return exec foot
-bindsym $mod+Shift+Escape exec swaymsg exit
-bindsym $mod+Shift+q kill
-
-exec dbus-update-activation-environment --all
-exec /usr/local/bin/c-os-lde-session
-include /etc/sway/lde-shortcuts.conf
-EOF
+install -m 0644 "$REPO_ROOT/tools/alpine/defaults/sway-config" \
+    "$tmp/etc/sway/config"
+install -m 0644 "$REPO_ROOT/tools/alpine/defaults/sway-shortcuts.conf" \
+    "$tmp/etc/sway/lde-shortcuts.conf"
 
 cat > "$tmp/etc/sway/c-os-installer.conf" <<'EOF'
 include /etc/sway/config
@@ -169,17 +160,34 @@ EOF
 
 # Prefer the wlroots portal for screen capture and GTK for file chooser and
 # other interfaces. c-os-user-session exports XDG_CURRENT_DESKTOP=sway:LDE.
-cat > "$tmp/etc/xdg/xdg-desktop-portal/sway-portals.conf" <<'EOF'
-[preferred]
-default=gtk
-org.freedesktop.impl.portal.Screenshot=wlr
-org.freedesktop.impl.portal.ScreenCast=wlr
-EOF
+install -m 0644 "$REPO_ROOT/tools/alpine/defaults/sway-portals.conf" \
+    "$tmp/etc/xdg/xdg-desktop-portal/sway-portals.conf"
 
-# Install the existing upstream LDE source tree and its generated Sway bindings.
+# Install the existing upstream LDE source tree and verify the checked-in
+# default Sway shortcuts against the command list from this exact LDE version.
 PREFIX=/usr DESTDIR="$tmp" sh "$REPO_ROOT/vendor/LDE/install.sh"
 PYTHONPATH="$tmp/usr/lib/lde" PYTHONDONTWRITEBYTECODE=1 \
-    python3 -m lde.cli --shortcuts > "$tmp/etc/sway/lde-shortcuts.conf"
+    python3 -m lde.cli --shortcuts > "$tmp/etc/sway/lde-shortcuts.generated"
+cmp -s "$tmp/etc/sway/lde-shortcuts.generated" \
+    "$REPO_ROOT/tools/alpine/defaults/sway-shortcuts.conf" || {
+    echo "error: the checked-in Sway shortcuts are stale; refresh defaults/sway-shortcuts.conf" >&2
+    exit 1
+}
+mv "$tmp/etc/sway/lde-shortcuts.generated" "$tmp/etc/sway/lde-shortcuts.conf"
+
+# Keep the shipped defaults so updates can distinguish untouched system
+# templates from administrator edits and offer .zenos-new files on conflicts.
+install -d \
+    "$tmp/usr/share/zenos/update-defaults/etc/sway" \
+    "$tmp/usr/share/zenos/update-defaults/etc/xdg/xdg-desktop-portal"
+cp -p "$tmp/etc/sway/config" \
+    "$tmp/usr/share/zenos/update-defaults/etc/sway/config"
+cp -p "$tmp/etc/sway/lde-shortcuts.conf" \
+    "$tmp/usr/share/zenos/update-defaults/etc/sway/lde-shortcuts.conf"
+cp -p "$tmp/etc/xdg/xdg-desktop-portal/sway-portals.conf" \
+    "$tmp/usr/share/zenos/update-defaults/etc/xdg/xdg-desktop-portal/sway-portals.conf"
+install -m 0644 "$REPO_ROOT/tools/alpine/zenos-version" \
+    "$tmp/usr/share/zenos/version"
 
 # Alpine's py3-wayland package ships core Wayland bindings; generate the
 # wlroots layer-shell protocol used by LDE from the pinned upstream XML.
@@ -265,6 +273,8 @@ install -m 0755 "$REPO_ROOT/tools/alpine/c-os-user-session" \
     "$tmp/usr/local/sbin/c-os-user-session"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-sway-session" \
     "$tmp/usr/local/sbin/c-os-sway-session"
+install -m 0755 "$REPO_ROOT/tools/alpine/c-os-update" \
+    "$tmp/usr/local/sbin/c-os-update"
 
 cat > "$tmp/usr/share/applications/c-os-launcher.desktop" <<'EOF'
 [Desktop Entry]

@@ -458,6 +458,7 @@ backup_live_state() {
         usr/local/bin/c-os-installer usr/local/bin/c-os-lde-session \
         usr/local/sbin/c-os-install-root usr/local/sbin/c-os-live-session \
         usr/local/sbin/c-os-user-session usr/local/sbin/c-os-sway-session \
+        usr/local/sbin/c-os-update \
         etc/xdg/xdg-desktop-portal/sway-portals.conf \
         usr/share/applications/c-os-launcher.desktop \
         usr/share/applications/c-os-app-center.desktop \
@@ -769,6 +770,7 @@ EOF
 permit nopass :wheel cmd /sbin/reboot
 permit nopass :wheel cmd /sbin/poweroff
 permit nopass :wheel cmd /usr/bin/nmtui
+permit nopass :wheel cmd /usr/local/sbin/c-os-update
 permit persist :wheel
 EOF
     chmod 0600 /etc/doas.conf
@@ -828,8 +830,11 @@ EOF
         /usr/local/bin/c-os-lde-session \
         /usr/local/sbin/c-os-user-session \
         /usr/local/sbin/c-os-sway-session \
+        /usr/local/sbin/c-os-update \
+        /usr/share/zenos/version \
         /etc/xdg/xdg-desktop-portal/sway-portals.conf
     include_lbu_tree /usr/lib/lde
+    include_lbu_tree /usr/share/zenos/update-defaults
     include_lbu_tree /usr/share/zenos/glibc-apk
     include_lbu_tree "$layer_protocol_dir"
     include_lbu_tree "$xdg_shell_protocol_dir"

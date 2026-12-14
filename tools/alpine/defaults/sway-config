@@ -1,0 +1,11 @@
+set $mod Mod4
+font monospace 10
+# LDE draws the panel, application menu, and wallpaper; do not start Waybar or Wofi.
+
+bindsym $mod+Shift+Return exec foot
+bindsym $mod+Shift+Escape exec swaymsg exit
+bindsym $mod+Shift+q kill
+
+exec dbus-update-activation-environment --all
+exec /usr/local/bin/c-os-lde-session
+include /etc/sway/lde-shortcuts.conf

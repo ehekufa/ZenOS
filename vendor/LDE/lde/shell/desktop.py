@@ -271,7 +271,11 @@ class Desktop:
         return handled
 
     def tick(self, now=None):
-        return self.state.tick(now)
+        changed = self.state.tick(now)
+        updater = getattr(self.actions, "updater", None)
+        if updater is not None:
+            changed = updater.refresh() or changed
+        return changed
 
     def refresh_indicators(self):
         self.actions.refresh_readings()

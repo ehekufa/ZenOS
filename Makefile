@@ -27,7 +27,8 @@ alpine-test:
 		tools/alpine/measure-base-size.py \
 		tools/alpine/fetch-glibc-apks.py \
 		tools/alpine/qemu_dualboot_smoke.py \
-		tools/alpine/qemu_smoke.py
+		tools/alpine/qemu_smoke.py \
+		tools/alpine/c-os-update
 	sh -n \
 		tools/alpine/build-image.sh \
 		tools/alpine/c-os-app-center \

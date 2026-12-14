@@ -170,6 +170,12 @@ class Context:
         self.state.close_overlay()
         return True
 
+    def _do_update_check(self, data=None):
+        return self._report(self.actions.check_system_updates())
+
+    def _do_update_install(self, data=None):
+        return self._report(self.actions.install_system_update())
+
     # --- магазин приложений ---------------------------------------------
     def _do_store_toggle(self, data=None):
         if self.state.overlay == "store":

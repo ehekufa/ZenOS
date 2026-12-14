@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""Fixed root-owned entry point for the ZenOS system updater."""
+
+import sys
+
+sys.path.insert(0, "/usr/lib/lde")
+
+from lde.system.updater import helper_main  # noqa: E402
+
+
+if __name__ == "__main__":
+    raise SystemExit(helper_main())
