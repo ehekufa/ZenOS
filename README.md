@@ -6,13 +6,13 @@ LDE берётся из upstream-репозитория [ehekufa/LDE](https://gi
 
 **Срок поддержки:** поддержка 32-разрядных выпусков ZenOS прекращается **9 марта 2027 года**; после этой даты для них не будут выходить обновления и исправления. Текущий Alpine Linux live ISO собирается только для x86_64.
 
-Рабочий приоритет — поддержка обычного железа: ISO теперь собирается с Linux LTS, полным набором Alpine firmware и NetworkManager для Ethernet/Wi-Fi. Первая сборка ISO в GitHub Actions измерена в **595 591 168 байт**; лимит установлен на **750 000 000 байт**, примерно на 26% выше, чтобы оставить место для роста пакетов. Предел оценки базовой ОС **2 ГБ** пока предварительный. Сборка считает распакованное APK-дерево и добавляет 64-МБ запас, но это не замер установленного root-раздела в VM. Система остаётся экспериментальной; QEMU и CI не заменяют проверку реального оборудования.
+Рабочий приоритет — поддержка обычного железа: ISO собирается с Linux LTS, полным набором Alpine firmware и NetworkManager для Ethernet/Wi-Fi. Предыдущая аппаратно-готовая сборка до добавления локального glibc APK-репозитория в GitHub Actions измерена в **595 591 168 байт**; образ с glibc ещё должен пройти новую сборку и измерение. Лимит ISO — **750 000 000 байт**. Предел оценки базовой ОС **2 ГБ** пока предварительный. Сборка считает распакованное APK-дерево и добавляет 64-МБ запас, но это не замер установленного root-раздела в VM. Система остаётся экспериментальной; QEMU и CI не заменяют проверку реального оборудования.
 
 ## Что входит в образ и устанавливается на диск
 
 - Live ISO содержит Alpine Linux, готовое универсальное ядро `linux-lts`, полный набор firmware Alpine, драйверы Mesa, NetworkManager, Wi-Fi инструменты, Sway, LDE, PyWayland с wlroots layer-shell binding и установщик. Рабочий стол запускается без Интернета; Ethernet и Wi-Fi настраиваются через сетевую кнопку LDE или `nmtui`.
 - Из меню приложений LDE доступен **Install ZenOS to disk**. Установщик проверяет сеть и доступность APK-пакетов до записи. Можно выбрать прежний full-disk режим (стирает целиком выбранный диск) или отдельный UEFI dual-boot режим для заранее выделенного Linux-раздела; режимы используют разные root-helper пути.
-- Установленная система включает Linux LTS, полный набор Alpine firmware, основные Mesa Vulkan-драйверы, NetworkManager/Wi-Fi, LDE, Sway, greetd с экраном входа `agreety`, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и `gcompat`. После входа greetd запускает пользовательский Wayland-сеанс Sway с LDE. Браузеры, Steam/OBS, Flatpak runtimes и игры не предустанавливаются.
+- Установленная система включает Linux LTS, полный набор Alpine firmware, основные Mesa Vulkan-драйверы, NetworkManager/Wi-Fi, LDE, Sway, greetd с экраном входа `agreety`, Thunar, Mousepad, Xarchiver, Flatpak CLI, PipeWire/WirePlumber, Sway portals и host glibc 2.44 вместе с `glibc-dev` и его заголовками. Alpine musl остаётся основной libc; live-сеанс glibc не загружает. После входа greetd запускает пользовательский Wayland-сеанс Sway с LDE. Браузеры, Steam/OBS, Flatpak runtimes и игры не предустанавливаются.
 - Для установки на диск и загрузки дополнительных программ нужен Интернет. NetworkManager управляет Ethernet и Wi-Fi как в live-системе, так и после установки; сетевую конфигурацию открывает кнопка сети на панели LDE. Для установки рекомендуется диск от **12 ГБ**.
 - Ядро `linux-lts` и полный набор Alpine firmware покрывают существенно больше типичных Wi-Fi-адаптеров, накопителей и GPU. Доступность аппаратного ускорения всё равно зависит от конкретного устройства; proprietary NVIDIA-драйвер не входит в базовый образ.
 
@@ -31,14 +31,14 @@ Dual boot доступен, если live ISO загружено в режиме
 GitHub Actions в `.github/workflows/build-iso.yml` выполняет Linux-сборку:
 
 1. запускает helper-тесты и проверяет синтаксис shell/Python;
-2. проверяет разрешение пакетов live- и установленной систем из общего `tools/alpine/c-os-packages.sh`;
+2. проверяет разрешение общих package sets и установку подписанных glibc APK из локального `file://`-репозитория средствами apk-tools в изолированном root;
 3. генерирует wlroots layer-shell и stable xdg-shell bindings для PyWayland из core Wayland XML и закреплённых protocol inputs;
 4. собирает Alpine ISO с готовым ядром `linux-lts` и полным набором firmware, проверяя предел **750 000 000 байт**;
 5. загружает live ISO в QEMU, проверяет Linux init, DHCP IPv4 и маркер готовности LDE, сохраняет скриншот и serial log;
 6. запускает отдельную UEFI QEMU-установку на disposable GPT-диске: проверяет неизменность таблицы разделов, sentinel-файла Windows на ESP, существующего fallback-файла, GRUB-меню и отдельной UEFI-записи ZenOS;
 7. публикует ISO как Actions artifact только после успешных проверок.
 
-Live QEMU smoke подтверждает раннюю загрузку, DHCP и запуск LDE до её control-сокета, но не внешний Интернет или работу реальной видеокарты. Dual-boot QEMU smoke проверяет безопасный install flow на временном диске и тестовых EFI-файлах; он не запускает настоящую Windows. Оба smoke-теста не заменяют ручную проверку Windows/BitLocker, Secure Boot и реального оборудования перед использованием на личном диске.
+Live QEMU smoke подтверждает раннюю загрузку, DHCP и запуск LDE до её control-сокета, но не внешний Интернет или работу реальной видеокарты. Dual-boot QEMU smoke проверяет безопасный install flow на временном диске и тестовых EFI-файлах, включая запуск glibc loader версии 2.44 и локальный APK source; он не запускает настоящую Windows. Оба smoke-теста не заменяют ручную проверку Windows/BitLocker, Secure Boot и реального оборудования перед использованием на личном диске.
 
 Сборки и артефакты: [GitHub Actions](https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml). Выбирайте ISO только из запуска, где все шаги Linux job завершились успешно.
 

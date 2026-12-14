@@ -35,11 +35,16 @@ mesa-vulkan-virtio vulkan-loader
 
 greetd greetd-openrc greetd-agreety pam-rundir
 thunar mousepad xarchiver
-flatpak gcompat
+flatpak
 pipewire pipewire-alsa pipewire-pulse wireplumber
 xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk
 grim slurp
 "
+
+# Pinned third-party APKs providing the host glibc runtime and development files
+# alongside musl. Do not install gcompat alongside them; it overlaps glibc ABI paths.
+# The signed local repository is assembled from hash-pinned assets during image build.
+C_OS_GLIBC_PACKAGES="glibc glibc-bin glibc-dev glibc-i18n"
 
 C_OS_DISK_PACKAGES="sfdisk e2fsprogs linux-lts syslinux grub-efi dosfstools"
 

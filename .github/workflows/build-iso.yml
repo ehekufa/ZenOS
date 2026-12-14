@@ -48,9 +48,11 @@ jobs:
             build/alpine-zenos-3.25/aports
             build/alpine-zenos-3.25/work
             build/alpine-zenos-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}
+            build/alpine-zenos-3.25/glibc-apks
+            build/alpine-zenos-3.25/glibc-repository
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}
           restore-keys: |
-            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-
+            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-
 
       - name: Run Alpine helper tests
         run: make alpine-test
@@ -206,4 +208,6 @@ jobs:
             build/alpine-zenos-3.25/aports
             build/alpine-zenos-3.25/work
             build/alpine-zenos-3.25/apk-cache
-          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}
+            build/alpine-zenos-3.25/glibc-apks
+            build/alpine-zenos-3.25/glibc-repository
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}

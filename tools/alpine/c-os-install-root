@@ -309,6 +309,8 @@ preflight() {
     # shellcheck disable=SC2086
     apk add --simulate --no-progress $C_OS_DESKTOP_PACKAGES $disk_packages || \
         fail "One or more LDE desktop or disk-setup packages are unavailable from the configured Alpine repositories."
+    apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES || \
+        fail "The pinned full glibc repository is unavailable or its package dependencies do not resolve."
 }
 
 run_advanced_setup() {
@@ -680,6 +682,9 @@ EOF
     for package in $C_OS_DESKTOP_PACKAGES; do
         printf '%s\n' "$package" >> /etc/apk/world
     done
+    for package in $C_OS_GLIBC_PACKAGES; do
+        printf '%s\n' "$package" >> /etc/apk/world
+    done
     if [ "$install_mode" = dualboot ]; then
         printf '%s\n' grub-efi >> /etc/apk/world
     fi
@@ -793,6 +798,8 @@ EOF
 
     include_lbu_files \
         /etc/apk/world \
+        /etc/apk/repositories \
+        /etc/apk/keys/alpine-packaging-rsa.pub \
         /etc/doas.conf \
         /etc/default/grub \
         /etc/hostname \
@@ -824,6 +831,7 @@ EOF
         /usr/local/sbin/c-os-sway-session \
         /etc/xdg/xdg-desktop-portal/sway-portals.conf
     include_lbu_tree /usr/lib/lde
+    include_lbu_tree /usr/share/zenos/glibc-apk
     include_lbu_tree "$layer_protocol_dir"
     include_lbu_tree "$xdg_shell_protocol_dir"
     include_lbu_files /etc/sway/config /etc/sway/lde-shortcuts.conf

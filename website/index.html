@@ -77,7 +77,7 @@
       <div class="section-heading">
         <p class="eyebrow" data-i18n="system.eyebrow">ПРОСТАЯ ОСНОВА</p>
         <h2 id="systemTitle"><span data-i18n="system.titleA">Alpine в основе.</span><br><em data-i18n="system.titleB">Только нужное на старте.</em></h2>
-        <p data-i18n="system.lede">Настоящее Linux-ядро и Alpine userland. ZenOS включает существующую оболочку LDE, Sway-композитор и установщик диска.</p>
+        <p data-i18n="system.lede">В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и установщик диска.</p>
       </div>
       <div class="feature-grid">
         <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">Оболочка LDE</h3><p data-i18n="system.cardDesktopCopy">LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.</p></article>
@@ -116,7 +116,7 @@
 
     <section class="checks-section" id="checks" aria-labelledby="checksTitle">
       <div class="wrap checks-content">
-        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Первая ISO-сборка с ядром LTS и полным firmware измерена в 595 591 168 байт; CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.</p></div>
+        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.</p></div>
         <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
       </div>
     </section>

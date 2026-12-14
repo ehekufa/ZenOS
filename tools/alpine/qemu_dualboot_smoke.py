@@ -120,6 +120,34 @@ mount -t ext4 -o ro,noload /dev/vda2 "$ROOT_MOUNT" || fail_test mount_installed_
 grep -Fq 'NAME="ZenOS"' "$ROOT_MOUNT/etc/os-release" || fail_test missing_zenos_os_release
 grep -Fq 'PRETTY_NAME="ZenOS Linux' "$ROOT_MOUNT/etc/os-release" || fail_test wrong_zenos_pretty_name
 grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"' "$ROOT_MOUNT/etc/default/grub" || fail_test wrong_zenos_grub_branding
+for package in glibc glibc-bin glibc-dev glibc-i18n; do
+    grep -Fxq "$package" "$ROOT_MOUNT/etc/apk/world" || fail_test "missing_world_package_$package"
+    grep -Fqx "P:$package" "$ROOT_MOUNT/lib/apk/db/installed" || \
+        fail_test "missing_installed_package_$package"
+done
+[ -e "$ROOT_MOUNT/lib/ld-linux-x86-64.so.2" ] || fail_test missing_glibc_loader
+glibc_loader_version=$(chroot "$ROOT_MOUNT" /lib/ld-linux-x86-64.so.2 --version 2>&1) || \
+    fail_test cannot_execute_glibc_loader
+printf '%s\n' "$glibc_loader_version" | grep -Fq '2.44' || fail_test wrong_glibc_loader_version
+[ -s "$ROOT_MOUNT/usr/glibc-compat/lib/libc.so.6" ] || fail_test missing_glibc_libc
+[ -s "$ROOT_MOUNT/usr/share/zenos/glibc-apk/x86_64/APKINDEX.tar.gz" ] || fail_test missing_glibc_repository
+glibc_i18n_found=0
+for glibc_i18n_apk in "$ROOT_MOUNT"/usr/share/zenos/glibc-apk/x86_64/glibc-i18n-2.44-r*.apk; do
+    [ -s "$glibc_i18n_apk" ] || continue
+    glibc_i18n_found=1
+    break
+done
+[ "$glibc_i18n_found" -eq 1 ] || fail_test missing_glibc_i18n_apk
+glibc_dev_found=0
+for glibc_dev_apk in "$ROOT_MOUNT"/usr/share/zenos/glibc-apk/x86_64/glibc-dev-2.44-r*.apk; do
+    [ -s "$glibc_dev_apk" ] || continue
+    glibc_dev_found=1
+    break
+done
+[ "$glibc_dev_found" -eq 1 ] || fail_test missing_glibc_dev_apk
+[ -s "$ROOT_MOUNT/etc/apk/keys/alpine-packaging-rsa.pub" ] || fail_test missing_glibc_signing_key
+grep -Fq 'file:///usr/share/zenos/glibc-apk' "$ROOT_MOUNT/etc/apk/repositories" || \
+    fail_test missing_glibc_repository_config
 grep -Fq 'ZenOS' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_zenos_grub_menuentry
 grep -Fq 'vmlinuz-lts' "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_linux_menuentry
 grep -Fq "menuentry 'Windows Boot Manager'" "$ROOT_MOUNT/boot/grub/grub.cfg" || fail_test missing_windows_menuentry

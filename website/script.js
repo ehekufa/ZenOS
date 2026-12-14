@@ -31,7 +31,7 @@ const copy = {
     "facts.iso": "ядро и полный firmware",
     "system.eyebrow": "ПРОСТАЯ ОСНОВА",
     "system.title": "Alpine в основе. Только нужное на старте.",
-    "system.lede": "Настоящее Linux-ядро и Alpine userland. ZenOS включает существующую оболочку LDE, Sway-композитор и графический установщик.",
+    "system.lede": "В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и графический установщик.",
     "system.cardDesktop": "Оболочка LDE",
     "system.cardDesktopCopy": "LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.",
     "system.cardLauncher": "ZenOS Launcher",
@@ -61,7 +61,7 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.",
     "checks.eyebrow": "ПРОВЕРКА В CI",
     "checks.title": "Измеряем образ. Не обещаем на словах.",
-    "checks.copy": "Первая ISO-сборка с ядром LTS и полным firmware измерена в 595 591 168 байт; CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
+    "checks.copy": "Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
     "checks.action": "Смотреть CI и артефакты",
     "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
   },
@@ -98,7 +98,7 @@ const copy = {
     "system.eyebrow": "A SMALL BASE",
     "system.titleA": "Alpine underneath.",
     "system.titleB": "Only the essentials at boot.",
-    "system.lede": "A real Linux kernel and Alpine userland. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
+    "system.lede": "The installed system includes host glibc 2.44 and glibc-dev alongside Alpine's main musl libc; individual application compatibility still needs testing. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
     "system.cardDesktop": "LDE desktop shell",
     "system.cardDesktopCopy": "LDE provides the panel, application menu, and settings on Sway/wlroots; no desktop download is needed at boot.",
     "system.cardLauncher": "ZenOS Launcher",
@@ -128,7 +128,7 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.",
     "checks.eyebrow": "CI CHECKS",
     "checks.title": "Measure the image. Don't just promise.",
-    "checks.copy": "The first ISO with the LTS kernel and full firmware measured 595,591,168 bytes; the CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
+    "checks.copy": "Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
     "checks.action": "View CI and artifacts",
     "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
   }

@@ -25,6 +25,7 @@ alpine-test:
 		tools/alpine/prepare-kernel-config.py \
 		tools/alpine/emit-build-log-annotations.py \
 		tools/alpine/measure-base-size.py \
+		tools/alpine/fetch-glibc-apks.py \
 		tools/alpine/qemu_dualboot_smoke.py \
 		tools/alpine/qemu_smoke.py
 	sh -n \

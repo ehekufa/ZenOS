@@ -25,8 +25,36 @@ mkdir -p \
     "$tmp/usr/local/bin" \
     "$tmp/usr/local/lib" \
     "$tmp/usr/local/sbin" \
-    "$tmp/usr/share/applications"
+    "$tmp/usr/share/applications" \
+    "$tmp/usr/share/zenos/glibc-apk/x86_64"
 chmod 0700 "$tmp/etc/NetworkManager/system-connections"
+
+GLIBC_REPOSITORY=${C_OS_GLIBC_REPOSITORY:-}
+[ -n "$GLIBC_REPOSITORY" ] && [ -d "$GLIBC_REPOSITORY" ] || {
+    echo "error: C_OS_GLIBC_REPOSITORY must point to the prepared glibc APK repository" >&2
+    exit 1
+}
+GLIBC_ARCH_REPOSITORY=$GLIBC_REPOSITORY/x86_64
+[ -s "$GLIBC_ARCH_REPOSITORY/APKINDEX.tar.gz" ] || {
+    echo "error: signed glibc APK index is missing: $GLIBC_ARCH_REPOSITORY/APKINDEX.tar.gz" >&2
+    exit 1
+}
+install -m 0644 "$GLIBC_ARCH_REPOSITORY/APKINDEX.tar.gz" \
+    "$tmp/usr/share/zenos/glibc-apk/x86_64/APKINDEX.tar.gz"
+for glibc_package in glibc glibc-bin glibc-dev glibc-i18n; do
+    glibc_file=
+    for candidate in "$GLIBC_ARCH_REPOSITORY/$glibc_package"-2.44-r*.apk; do
+        [ -s "$candidate" ] || continue
+        glibc_file=$candidate
+        break
+    done
+    [ -n "$glibc_file" ] || {
+        echo "error: pinned glibc package is missing: $GLIBC_ARCH_REPOSITORY/$glibc_package" >&2
+        exit 1
+    }
+    install -m 0644 "$glibc_file" \
+        "$tmp/usr/share/zenos/glibc-apk/x86_64/$(basename "$glibc_file")"
+done
 cat > "$tmp/etc/NetworkManager/NetworkManager.conf" <<'EOF'
 [main]
 plugins=keyfile,ifupdown
@@ -60,6 +88,7 @@ EOF
 printf '%s\n' \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/main" \
     "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VERSION}/community" \
+    "file:///usr/share/zenos/glibc-apk" \
     > "$tmp/etc/apk/repositories"
 . "$REPO_ROOT/tools/alpine/c-os-packages.sh"
 # The ISO contains these APKs in its local boot repository; list them in
@@ -89,6 +118,9 @@ if [ -n "${PACKAGER_PUBKEY:-}" ] && [ -f "$PACKAGER_PUBKEY" ]; then
     install -m 0644 "$PACKAGER_PUBKEY" \
         "$tmp/etc/apk/keys/$(basename "$PACKAGER_PUBKEY")"
 fi
+mkdir -p "$tmp/etc/apk/keys"
+install -m 0644 "$REPO_ROOT/tools/alpine/keys/alpine-packaging-rsa.pub" \
+    "$tmp/etc/apk/keys/alpine-packaging-rsa.pub"
 
 # NetworkManager owns wired and wireless links in both live and installed sessions.
 cat > "$tmp/etc/inittab" <<'EOF'

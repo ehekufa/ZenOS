@@ -72,8 +72,12 @@ class AlpinePrebuiltKernelTests(unittest.TestCase):
         self.assertIn("Base APK package-tree estimate", workflow)
         self.assertIn("build/alpine-zenos-3.25/aports", workflow)
         self.assertIn("build/alpine-zenos-3.25/apk-cache", workflow)
+        self.assertIn("build/alpine-zenos-3.25/glibc-apks", workflow)
+        self.assertIn("build/alpine-zenos-3.25/glibc-repository", workflow)
         self.assertIn("build/alpine-zenos-3.25/work", workflow)
         for image_input in (
+            "tools/alpine/fetch-glibc-apks.py",
+            "tools/alpine/keys/alpine-packaging-rsa.pub",
             "tools/alpine/measure-base-size.py",
             "tools/alpine/c-os-installer",
             "tools/alpine/c-os-install-root",

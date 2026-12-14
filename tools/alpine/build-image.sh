@@ -12,6 +12,10 @@ APORTS_DIR=$BUILD_ROOT/aports
 OUT_DIR=$BUILD_ROOT/out
 WORK_DIR=$BUILD_ROOT/work
 APK_CACHE_DIR=$BUILD_ROOT/apk-cache
+GLIBC_APK_CACHE=$BUILD_ROOT/glibc-apks
+GLIBC_REPOSITORY=$BUILD_ROOT/glibc-repository
+# Keep the upstream basename: apk-tools matches it against APK signature IDs.
+GLIBC_APK_KEY=$ROOT_DIR/tools/alpine/keys/alpine-packaging-rsa.pub
 ISO=$OUT_DIR/zenos-alpine.iso
 
 if [ "${C_OS_ALPINE_IN_CONTAINER:-0}" != 1 ]; then
@@ -61,6 +65,12 @@ apk --cache-dir "$APK_CACHE_DIR" --repositories-file "$APK_REPOSITORIES" --cache
     abuild alpine-conf apk-tools git python3 fakeroot grub-efi mtools mkinitfs squashfs-tools xorriso \
     pkgconf py3-pillow py3-wayland font-dejavu wayland-dev wayland-protocols
 
+# Fetch a fixed third-party glibc release. The download helper checks GitHub's
+# pinned asset sizes and SHA-256 digests; apk-tools verifies APK signatures later.
+python3 "$ROOT_DIR/tools/alpine/fetch-glibc-apks.py" \
+    --output-dir "$GLIBC_APK_CACHE" \
+    --repository-dir "$GLIBC_REPOSITORY"
+
 # Resolve the complete live and installed LDE package sets, disk tools, and
 # optional App Center choices against the selected repositories before build.
 # Intentional word splitting: these are fixed package IDs from the manifest.
@@ -95,6 +105,8 @@ for apk_key in /etc/apk/keys/* /usr/share/apk/keys/x86_64/*; do
     [ -f "$apk_key" ] || continue
     cp -f "$apk_key" "$base_measure_root/etc/apk/keys/"
 done
+install -m 0644 "$GLIBC_APK_KEY" \
+    "$base_measure_root/etc/apk/keys/$(basename "$GLIBC_APK_KEY")"
 # Intentional word splitting: these are fixed package IDs from the reviewed
 # manifest. --no-scripts prevents post-install hooks touching the build host.
 # shellcheck disable=SC2086
@@ -102,6 +114,19 @@ apk --arch x86_64 --root "$base_measure_root" \
     --cache-dir "$APK_CACHE_DIR" add --initdb --no-scripts --no-progress \
     alpine-base $C_OS_DESKTOP_PACKAGES $C_OS_DISK_PACKAGES \
     $C_OS_DUALBOOT_PACKAGES
+# Include all glibc runtime/development packages in the installed-system size
+# estimate and resolve their Alpine dependencies without running triggers.
+apk --arch x86_64 --root "$base_measure_root" \
+    --cache-dir "$APK_CACHE_DIR" add --no-scripts --no-progress \
+    "$GLIBC_APK_CACHE"/glibc-2.44.apk \
+    "$GLIBC_APK_CACHE"/glibc-bin-2.44.apk \
+    "$GLIBC_APK_CACHE"/glibc-dev-2.44.apk \
+    "$GLIBC_APK_CACHE"/glibc-i18n-2.44.apk
+# The installed system retains these compressed archives as its pinned local
+# APK source; count them in addition to the extracted runtime payload.
+mkdir -p "$base_measure_root/usr/share/zenos/glibc-apk"
+cp -a "$GLIBC_REPOSITORY/x86_64" \
+    "$base_measure_root/usr/share/zenos/glibc-apk/"
 python3 "$ROOT_DIR/tools/alpine/measure-base-size.py" \
     --root "$base_measure_root" --limit-bytes "$C_OS_BASE_MAX_BYTES"
 cleanup_base_measure
@@ -198,6 +223,48 @@ export PACKAGER="ZenOS image builder <$key_name>"
 export PACKAGER_PRIVKEY=$key_path
 export PACKAGER_PUBKEY=$key_path.pub
 
+# Keep a small, signed local APK repository in the live/installed overlay so
+# setup-disk can resolve the pinned glibc packages without replacing Alpine's
+# official musl-based repositories.
+apk index \
+    --description "ZenOS pinned glibc 2.44 x86_64" \
+    --output "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz" \
+    "$GLIBC_REPOSITORY"/x86_64/*.apk
+abuild-sign "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz"
+
+# Exercise the actual Alpine 3.25 apk-tools resolver against the same local
+# file:// repository layout used by the installer. This isolated root also
+# verifies both the locally signed index and the third-party APK signatures.
+(
+    glibc_verify_root=$(mktemp -d "$WORK_DIR/glibc-repository-verify.XXXXXX")
+    trap 'rm -rf "$glibc_verify_root"' EXIT
+    mkdir -p "$glibc_verify_root/etc/apk/keys"
+    for glibc_verify_key in /etc/apk/keys/*; do
+        [ -f "$glibc_verify_key" ] || continue
+        install -m 0644 "$glibc_verify_key" "$glibc_verify_root/etc/apk/keys/"
+    done
+    install -m 0644 "$PACKAGER_PUBKEY" "$glibc_verify_root/etc/apk/keys/"
+    install -m 0644 "$GLIBC_APK_KEY" "$glibc_verify_root/etc/apk/keys/"
+    printf '%s\n' \
+        "$repo_base/main" \
+        "$repo_base/community" \
+        "file://$GLIBC_REPOSITORY" \
+        > "$glibc_verify_root/etc/apk/repositories"
+    # Intentional word splitting: the fixed glibc package IDs are reviewed.
+    # shellcheck disable=SC2086
+    apk --arch x86_64 --root "$glibc_verify_root" \
+        --cache-dir "$APK_CACHE_DIR" \
+        add --initdb --no-scripts --no-progress $C_OS_GLIBC_PACKAGES
+    [ -e "$glibc_verify_root/lib/ld-linux-x86-64.so.2" ] || {
+        echo "error: Alpine apk-tools did not install the glibc ELF interpreter" >&2
+        exit 1
+    }
+    [ -s "$glibc_verify_root/usr/glibc-compat/lib/libc.so.6" ] || {
+        echo "error: Alpine apk-tools did not install the pinned glibc runtime" >&2
+        exit 1
+    }
+)
+
 # Alpine mkimage keys apkovl sections from the generator script alone; that
 # script also copies ZenOS helpers and vendored LDE files. Discard cached ZenOS
 # overlays so a restored work cache can never embed stale desktop code.
@@ -211,7 +278,8 @@ echo "Using Alpine's prebuilt linux-lts kernel with full firmware; no kernel com
 (
     cd "$ROOT_DIR"
     C_OS_REPO_ROOT=$ROOT_DIR
-    export C_OS_REPO_ROOT
+    C_OS_GLIBC_REPOSITORY=$GLIBC_REPOSITORY
+    export C_OS_REPO_ROOT C_OS_GLIBC_REPOSITORY
     "$APORTS_DIR/scripts/mkimage.sh" \
         --arch x86_64 \
         --profile c_os \
@@ -240,6 +308,26 @@ verify_apkovl() {
     if ! tar -xOzf "$verify_archive" ./usr/local/bin/c-os-lde-session | \
         grep -Fq 'LOG_B64='; then
         echo "error: $verify_label does not contain the current LDE session helper" >&2
+        return 1
+    fi
+    for verify_glibc_file in \
+        ./etc/apk/keys/alpine-packaging-rsa.pub \
+        ./usr/share/zenos/glibc-apk/x86_64/APKINDEX.tar.gz; do
+        if ! tar -tzf "$verify_archive" | grep -Fxq "$verify_glibc_file"; then
+            echo "error: $verify_label is missing pinned glibc repository input $verify_glibc_file" >&2
+            return 1
+        fi
+    done
+    for verify_glibc_package in glibc glibc-bin glibc-dev glibc-i18n; do
+        if ! tar -tzf "$verify_archive" | \
+            grep -Eq "^./usr/share/zenos/glibc-apk/x86_64/${verify_glibc_package}-2\\.44-r[0-9]+\\.apk$"; then
+            echo "error: $verify_label is missing pinned glibc package $verify_glibc_package" >&2
+            return 1
+        fi
+    done
+    if ! tar -xOzf "$verify_archive" ./etc/apk/repositories | \
+        grep -Fxq 'file:///usr/share/zenos/glibc-apk'; then
+        echo "error: $verify_label does not configure the pinned local glibc APK repository" >&2
         return 1
     fi
     if ! tar -tzf "$verify_archive" | \

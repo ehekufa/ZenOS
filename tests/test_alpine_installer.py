@@ -84,6 +84,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             self.assertIn(package, live_packages)
         self.assertNotIn("waybar", live_packages)
         self.assertNotIn("wofi", live_packages)
+        self.assertNotIn("glibc", live_packages)
 
     def test_zenos_identity_is_used_by_live_and_installed_systems(self):
         profile = PROFILE.read_text()
@@ -291,6 +292,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         for variable in (
             "C_OS_LIVE_PACKAGES",
             "C_OS_DESKTOP_PACKAGES",
+            "C_OS_GLIBC_PACKAGES",
             "C_OS_DISK_PACKAGES",
             "C_OS_DUALBOOT_PACKAGES",
             "C_OS_OPTIONAL_PACKAGES",
@@ -330,7 +332,6 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "mousepad",
             "xarchiver",
             "flatpak",
-            "gcompat",
             "pipewire",
             "pipewire-alsa",
             "pipewire-pulse",
@@ -342,6 +343,11 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
             "slurp",
         ):
             self.assertIn(package, desktop_packages)
+        self.assertNotIn("gcompat", desktop_packages)
+        self.assertEqual(
+            package_set("C_OS_GLIBC_PACKAGES"),
+            {"glibc", "glibc-bin", "glibc-dev", "glibc-i18n"},
+        )
         self.assertIn("linux-lts", package_set("C_OS_DISK_PACKAGES"))
         self.assertNotIn("iw", package_set("C_OS_OPTIONAL_PACKAGES"))
         self.assertNotIn("wpa_supplicant", package_set("C_OS_OPTIONAL_PACKAGES"))
@@ -370,8 +376,11 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         helper = ROOT_HELPER.read_text()
         self.assertIn('. "$PACKAGE_LIST"', helper)
         self.assertIn("apk add --simulate --no-progress $C_OS_DESKTOP_PACKAGES $disk_packages", helper)
+        self.assertIn("apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES", helper)
         self.assertIn("wayland-dev wayland-protocols", build_script)
         self.assertIn("for package in $C_OS_DESKTOP_PACKAGES", helper)
+        self.assertIn("for package in $C_OS_GLIBC_PACKAGES", helper)
+        self.assertIn("include_lbu_tree /usr/share/zenos/glibc-apk", helper)
         self.assertNotIn("plasma-desktop-meta", helper)
 
     def test_full_disk_setup_disk_uses_zenos_bootloader_identity(self):
@@ -437,6 +446,7 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         for variable in (
             "C_OS_LIVE_PACKAGES",
             "C_OS_DESKTOP_PACKAGES",
+            "C_OS_GLIBC_PACKAGES",
             "C_OS_DISK_PACKAGES",
             "C_OS_DUALBOOT_PACKAGES",
             "C_OS_OPTIONAL_PACKAGES",
