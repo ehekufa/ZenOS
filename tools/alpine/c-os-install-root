@@ -447,7 +447,7 @@ backup_live_state() {
     : > "$BACKUP_DIR/manifest"
     for relative_path in \
         etc/passwd etc/group etc/shadow etc/gshadow \
-        etc/apk/world etc/apk/protected_paths.d/lbu.list \
+        etc/apk/world etc/apk/repositories etc/apk/protected_paths.d/lbu.list \
         etc/doas.conf etc/hostname etc/hosts etc/inittab \
         etc/os-release etc/issue etc/issue.net etc/default/grub \
         etc/network/interfaces etc/runlevels/default \
@@ -682,9 +682,8 @@ EOF
     for package in $C_OS_DESKTOP_PACKAGES; do
         printf '%s\n' "$package" >> /etc/apk/world
     done
-    for package in $C_OS_GLIBC_PACKAGES; do
-        printf '%s\n' "$package" >> /etc/apk/world
-    done
+    # Glibc is not part of the live APK world. setup-disk installs its pinned
+    # APK files into the target root only after the Alpine base is bootstrapped.
     if [ "$install_mode" = dualboot ]; then
         printf '%s\n' grub-efi >> /etc/apk/world
     fi
@@ -837,6 +836,36 @@ EOF
     include_lbu_files /etc/sway/config /etc/sway/lde-shortcuts.conf
 }
 
+defer_glibc_for_setup_disk_overlay() {
+    world_file=${1:-/etc/apk/world}
+    repositories_file=${2:-/etc/apk/repositories}
+    world_stage=$BACKUP_DIR/setup-disk-world
+    repositories_stage=$BACKUP_DIR/setup-disk-repositories
+
+    awk -v package_list="$C_OS_GLIBC_PACKAGES" '
+        BEGIN { package_count = split(package_list, packages, /[[:space:]]+/) }
+        {
+            for (i = 1; i <= package_count; i++) {
+                package = packages[i]
+                if ($0 == package ||
+                    (substr($0, 1, length(package)) == package &&
+                     substr($0, length(package) + 1, 1) ~ /[=<>~@]/))
+                    next
+            }
+            print
+        }
+    ' "$world_file" > "$world_stage" || \
+        fail "could not prepare the installed package list for setup-disk"
+    cat "$world_stage" > "$world_file" || \
+        fail "could not defer pinned glibc packages until the base system is installed"
+
+    awk '$0 != "file:///usr/share/zenos/glibc-apk"' "$repositories_file" \
+        > "$repositories_stage" || \
+        fail "could not prepare Alpine repositories for setup-disk"
+    cat "$repositories_stage" > "$repositories_file" || \
+        fail "could not defer the pinned glibc repository until its APK files are installed"
+}
+
 # Alpine setup-disk rewrites /etc/default/grub and hard-codes the EFI vendor
 # directory; patch a temporary copy for ZenOS branding and glibc installation.
 prepare_zenos_setup_disk() {
@@ -862,10 +891,10 @@ GRUB_DISTRIBUTOR="ZenOS"' \
         "$setup_disk_source" > "$ZENOS_SETUP_DISK" || \
         fail "could not prepare Alpine setup-disk for ZenOS branding"
 
-    # setup-disk resolves overlay packages from APKINDEX before it installs
-    # the APKs staged in that overlay. For the noarch glibc-i18n archive it can
-    # report a stale index, so install the pinned glibc APKs from explicit files
-    # after the base system is bootstrapped instead.
+    # setup-disk performs APK transactions against the live root before and while
+    # bootstrapping the target. Keep glibc out of that world and remove its local
+    # repository from the overlay; install the pinned APK files only in the disk
+    # root after Alpine has initialized its package database.
     export C_OS_GLIBC_PACKAGES
     python3 - "$ZENOS_SETUP_DISK" <<'PY'
 from pathlib import Path
@@ -903,7 +932,7 @@ install_hook = """
         local glibc_package glibc_apk candidate
         for glibc_package in $C_OS_GLIBC_PACKAGES; do
             glibc_apk=
-            for candidate in /usr/share/zenos/glibc-apk/x86_64/"$glibc_package"-2.44-r*.apk; do
+            for candidate in "$mnt"/usr/share/zenos/glibc-apk/x86_64/"$glibc_package"-2.44-r*.apk; do
                 [ -s "$candidate" ] || continue
                 glibc_apk=$candidate
                 break
@@ -921,6 +950,13 @@ install_hook = """
             return 1
         fi
         cleanup_chroot_mounts "$mnt" || return 1
+        if [ ! -f "$mnt/etc/apk/repositories" ]; then
+            echo "Installed APK repository configuration is missing" >&2
+            return 1
+        fi
+        if ! grep -Fqx 'file:///usr/share/zenos/glibc-apk' "$mnt/etc/apk/repositories"; then
+            echo 'file:///usr/share/zenos/glibc-apk' >> "$mnt/etc/apk/repositories" || return 1
+        fi
         for glibc_package in $C_OS_GLIBC_PACKAGES; do
             awk -v package="$glibc_package" '
                 $0 == package { next }
@@ -967,6 +1003,7 @@ install_system() {
     prepare_zenos_setup_disk
     message "Preparing the LDE desktop, login service, networking, and first user account..."
     prepare_installed_system
+    defer_glibc_for_setup_disk_overlay
     message "Installing Alpine Linux and LDE on $install_disk. The selected disk will be erased."
 
     set +e
@@ -1082,6 +1119,7 @@ install_dualboot_system() {
 
     message "Preparing the LDE desktop and account before formatting the selected Linux partition..."
     prepare_installed_system
+    defer_glibc_for_setup_disk_overlay
     message "Formatting only $install_root_partition as ext4. The ESP and other partitions will not be formatted."
     mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition" || \
         fail "could not format the selected Linux partition"

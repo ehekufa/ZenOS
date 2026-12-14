@@ -1,6 +1,7 @@
 import base64
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -273,7 +274,80 @@ unmount_partitions() {
                 patched.index('apk add --root "$mnt" --no-progress $repoflags $glibc_apks'),
             )
             self.assertIn('apk add --root "$mnt" --no-progress $repoflags $glibc_apks', patched)
+            self.assertIn('"$mnt"/usr/share/zenos/glibc-apk/x86_64/', patched)
+            self.assertIn(
+                "echo 'file:///usr/share/zenos/glibc-apk' >> \"$mnt/etc/apk/repositories\"",
+                patched,
+            )
+            self.assertIn('echo "$glibc_package" >> "$mnt/etc/apk/world.zenos"', patched)
+            self.assertLess(
+                patched.index('apk add --root "$mnt" --no-progress $repoflags $glibc_apks'),
+                patched.index("echo 'file:///usr/share/zenos/glibc-apk'"),
+            )
             subprocess.run(["sh", "-n", str(setup_disk)], check=True)
+
+    def test_glibc_is_deferred_out_of_the_live_world_for_both_installer_modes(self):
+        helper = ROOT_HELPER.read_text()
+        self.assertNotIn("for package in $C_OS_GLIBC_PACKAGES", helper)
+        self.assertIn("glibc is not part of the live apk world", helper.lower())
+
+        full_disk = helper.split("install_system() {", 1)[1].split("\n}\n", 1)[0]
+        dualboot = helper.split("install_dualboot_system() {", 1)[1].split(
+            "\n}\n\nreboot_after_install()", 1
+        )[0]
+        for install_path in (full_disk, dualboot):
+            self.assertLess(
+                install_path.index("prepare_installed_system"),
+                install_path.index("defer_glibc_for_setup_disk_overlay"),
+            )
+            self.assertLess(
+                install_path.index("defer_glibc_for_setup_disk_overlay"),
+                install_path.index("/bin/sh \"$ZENOS_SETUP_DISK\""),
+            )
+
+        defer = helper.split("defer_glibc_for_setup_disk_overlay() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('awk -v package_list="$C_OS_GLIBC_PACKAGES"', defer)
+        self.assertIn('file:///usr/share/zenos/glibc-apk', defer)
+
+    def test_glibc_overlay_deferral_removes_only_glibc_world_entries_and_local_repo(self):
+        helper = ROOT_HELPER.read_text()
+        start = helper.index("defer_glibc_for_setup_disk_overlay() {")
+        end = helper.index("\n}\n", start) + len("\n}")
+        function = helper[start:end]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            world = root / "world"
+            repositories = root / "repositories"
+            world.write_text(
+                "alpine-base\n"
+                "glibc\n"
+                "glibc-bin=2.44-r0\n"
+                "glibc-dev@testing\n"
+                "glibc-i18n<2.44-r1\n"
+                "glibc-compat\n"
+                "musl\n"
+            )
+            repositories.write_text(
+                "https://dl-cdn.alpinelinux.org/alpine/v3.25/main\n"
+                "file:///usr/share/zenos/glibc-apk\n"
+                "https://dl-cdn.alpinelinux.org/alpine/v3.25/community\n"
+            )
+            script = f"""#!/bin/sh
+set -eu
+BACKUP_DIR={shlex.quote(temp_dir)}
+C_OS_GLIBC_PACKAGES='glibc glibc-bin glibc-dev glibc-i18n'
+fail() {{ echo "$*" >&2; exit 1; }}
+{function}
+defer_glibc_for_setup_disk_overlay {shlex.quote(str(world))} {shlex.quote(str(repositories))}
+"""
+            subprocess.run(["sh", "-c", script], check=True, capture_output=True, text=True)
+            self.assertEqual(world.read_text(), "alpine-base\nglibc-compat\nmusl\n")
+            self.assertEqual(
+                repositories.read_text(),
+                "https://dl-cdn.alpinelinux.org/alpine/v3.25/main\n"
+                "https://dl-cdn.alpinelinux.org/alpine/v3.25/community\n",
+            )
 
     def test_dualboot_helper_formats_only_the_root_partition_and_keeps_windows_boot_paths(self):
         helper = ROOT_HELPER.read_text()
@@ -425,7 +499,8 @@ unmount_partitions() {
         self.assertIn("apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES", helper)
         self.assertIn("wayland-dev wayland-protocols", build_script)
         self.assertIn("for package in $C_OS_DESKTOP_PACKAGES", helper)
-        self.assertIn("for package in $C_OS_GLIBC_PACKAGES", helper)
+        self.assertIn("for glibc_package in $C_OS_GLIBC_PACKAGES", helper)
+        self.assertNotIn("for package in $C_OS_GLIBC_PACKAGES", helper)
         self.assertIn("include_lbu_tree /usr/share/zenos/glibc-apk", helper)
         self.assertNotIn("plasma-desktop-meta", helper)
 

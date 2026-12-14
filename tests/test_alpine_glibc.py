@@ -107,8 +107,11 @@ class AlpineGlibcTests(unittest.TestCase):
         self.assertNotIn("gcompat", desktop)
         self.assertNotIn("glibc", live)
         self.assertEqual(glibc, ["glibc", "glibc-bin", "glibc-dev", "glibc-i18n"])
-        self.assertIn("apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES", INSTALLER.read_text())
-        self.assertIn("for package in $C_OS_GLIBC_PACKAGES", INSTALLER.read_text())
+        installer = INSTALLER.read_text()
+        self.assertIn("apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES", installer)
+        self.assertNotIn("for package in $C_OS_GLIBC_PACKAGES", installer)
+        self.assertIn('apk add --root "$mnt" --no-progress $repoflags $glibc_apks', installer)
+        self.assertIn('echo "$glibc_package" >> "$mnt/etc/apk/world.zenos"', installer)
 
     def test_signed_local_repository_survives_setup_disk(self):
         build = BUILD.read_text()
