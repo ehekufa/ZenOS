@@ -250,6 +250,19 @@ abuild-sign "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz"
         "$repo_base/community" \
         "file://$GLIBC_REPOSITORY" \
         > "$glibc_verify_root/etc/apk/repositories"
+    echo "Pinned glibc APK signature entries:"
+    python3 - "$GLIBC_REPOSITORY"/x86_64/*.apk <<'PY'
+import sys
+import tarfile
+from pathlib import Path
+
+for filename in sys.argv[1:]:
+    with tarfile.open(filename, mode="r:gz") as archive:
+        signatures = [member.name for member in archive if ".SIGN." in member.name]
+    print(f"{Path(filename).name}: {', '.join(signatures) or 'no APK signature member found'}")
+PY
+    echo "APK trust keys staged in verification root:"
+    find "$glibc_verify_root/etc/apk/keys" -maxdepth 1 -type f -print | sort
     # Intentional word splitting: the fixed glibc package IDs are reviewed.
     # shellcheck disable=SC2086
     apk --arch x86_64 --root "$glibc_verify_root" \
