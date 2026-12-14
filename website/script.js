@@ -31,6 +31,8 @@ const copy = {
     "facts.iso": "ядро и полный firmware",
     "system.eyebrow": "ПРОСТАЯ ОСНОВА",
     "system.title": "Alpine в основе. Только нужное на старте.",
+    "system.titleA": "Alpine в основе.",
+    "system.titleB": "Только нужное на старте.",
     "system.lede": "В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и графический установщик.",
     "system.cardDesktop": "Оболочка LDE",
     "system.cardDesktopCopy": "LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.",
@@ -40,6 +42,8 @@ const copy = {
     "system.cardAppsCopy": "Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.",
     "apps.eyebrow": "ПО ТВОЕМУ ВЫБОРУ",
     "apps.title": "Сначала минимум. Остальное — через apk.",
+    "apps.titleA": "Сначала минимум.",
+    "apps.titleB": "Остальное — через apk.",
     "apps.lede": "Каталог оставляет лёгкие варианты рядом с полнофункциональными приложениями. Выбор пакета запускает его установку.",
     "apps.details": "Пакеты и ограничения",
     "apps.web": "Веб",
@@ -61,7 +65,11 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.",
     "checks.eyebrow": "ПРОВЕРКА В CI",
     "checks.title": "Измеряем образ. Не обещаем на словах.",
+    "checks.titleA": "Измеряем образ.",
+    "checks.titleB": "Не обещаем на словах.",
     "checks.copy": "Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
+    "checks.statMeasured": "Замер образа (LTS + firmware)",
+    "checks.statCap": "CI-лимит",
     "checks.action": "Смотреть CI и артефакты",
     "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
   },
@@ -96,6 +104,7 @@ const copy = {
     "facts.packages": "Alpine packages",
     "facts.iso": "kernel and full firmware",
     "system.eyebrow": "A SMALL BASE",
+    "system.title": "Alpine underneath. Only the essentials at boot.",
     "system.titleA": "Alpine underneath.",
     "system.titleB": "Only the essentials at boot.",
     "system.lede": "The installed system includes host glibc 2.44 and glibc-dev alongside Alpine's main musl libc; individual application compatibility still needs testing. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
@@ -107,6 +116,8 @@ const copy = {
     "system.cardAppsCopy": "Selected applications install from Alpine repositories with apk, keeping the base ISO lean.",
     "apps.eyebrow": "CHOOSE WHAT YOU NEED",
     "apps.title": "Start small. Add the rest with apk.",
+    "apps.titleA": "Start small.",
+    "apps.titleB": "Add the rest with apk.",
     "apps.lede": "Lightweight options sit alongside full-featured applications. Selecting a package starts its installation.",
     "apps.details": "Packages and trade-offs",
     "apps.web": "Web",
@@ -128,7 +139,11 @@ const copy = {
     "runtime.graphicsCopy": "Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.",
     "checks.eyebrow": "CI CHECKS",
     "checks.title": "Measure the image. Don't just promise.",
+    "checks.titleA": "Measure the image.",
+    "checks.titleB": "Don't just promise.",
     "checks.copy": "Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
+    "checks.statMeasured": "Measured image (LTS + firmware)",
+    "checks.statCap": "CI cap",
     "checks.action": "View CI and artifacts",
     "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
   }
@@ -184,4 +199,27 @@ menuToggle?.addEventListener("click", () => {
   siteNav?.classList.toggle("is-open", open);
 });
 siteNav?.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu();
+});
+
 setLanguage(language);
+
+/* Reveal on scroll */
+const revealItems = document.querySelectorAll("[data-reveal]");
+if (revealItems.length) {
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    revealItems.forEach((item) => observer.observe(item));
+  } else {
+    revealItems.forEach((item) => item.classList.add("is-visible"));
+  }
+}
