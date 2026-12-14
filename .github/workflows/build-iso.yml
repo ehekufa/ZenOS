@@ -1,0 +1,213 @@
+name: Build ZenOS Linux (hardware-ready x86_64)
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - ".github/workflows/build-iso.yml"
+      - "Makefile"
+      - "tools/alpine/**"
+      - "tests/test_alpine_*.py"
+      - "vendor/LDE/**"
+  pull_request:
+    paths:
+      - ".github/workflows/build-iso.yml"
+      - "Makefile"
+      - "tools/alpine/**"
+      - "tests/test_alpine_*.py"
+      - "vendor/LDE/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel stale rebuilds of one ref without letting a PR event cancel the branch-cache build.
+concurrency:
+  group: alpine-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-linux-iso:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
+    name: Build ZenOS Linux x86_64 ISO
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Docker is available for the Alpine build container
+        run: docker info --format 'Docker server {{.ServerVersion}}'
+
+      - name: Restore Alpine image and APK caches
+        id: image_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/alpine-zenos-3.25/aports
+            build/alpine-zenos-3.25/work
+            build/alpine-zenos-3.25/apk-cache
+            build/alpine-zenos-3.25/glibc-apks
+            build/alpine-zenos-3.25/glibc-repository
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}
+          restore-keys: |
+            alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-
+
+      - name: Run Alpine helper tests
+        run: make alpine-test
+
+      - name: Install the vendored LDE test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lde-test-venv"
+          "$RUNNER_TEMP/lde-test-venv/bin/python" -m pip install --disable-pip-version-check Pillow
+
+      - name: Run vendored LDE regression tests
+        run: make lde-test PYTHON="$RUNNER_TEMP/lde-test-venv/bin/python"
+
+      - name: Build hardware-ready ZenOS image (750 MB ISO / provisional 2 GB base cap)
+        id: build_alpine
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/alpine-build.log"
+          started=$SECONDS
+          if make alpine-iso ALPINE_VERSION=3.25 ALPINE_BRANCH=3.25-stable ISO_MAX_BYTES=750000000 C_OS_BASE_MAX_BYTES=2000000000 2>&1 | tee "$log"; then
+            elapsed=$((SECONDS - started))
+            echo "::notice title=Alpine ISO build duration::${elapsed}s for make alpine-iso"
+            :
+          else
+            status=$?
+            echo "::error title=Alpine build failed::Exit $status; annotated chunks and a complete build-log artifact follow."
+            exit "$status"
+          fi
+
+      - name: Emit Alpine build log annotations (chunks 1-10)
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        run: python3 tools/alpine/emit-build-log-annotations.py "$RUNNER_TEMP/alpine-build.log" --first-chunk 1 --count 10
+
+      - name: Emit Alpine build log annotations (chunks 11-20)
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        run: python3 tools/alpine/emit-build-log-annotations.py "$RUNNER_TEMP/alpine-build.log" --first-chunk 11 --count 10
+
+      - name: Emit Alpine build log annotations (chunks 21-30)
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        run: python3 tools/alpine/emit-build-log-annotations.py "$RUNNER_TEMP/alpine-build.log" --first-chunk 21 --count 10
+
+      - name: Emit Alpine build log annotations (chunks 31-40)
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        run: python3 tools/alpine/emit-build-log-annotations.py "$RUNNER_TEMP/alpine-build.log" --first-chunk 31 --count 10
+
+      - name: Emit final Alpine build log chunks
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        run: python3 tools/alpine/emit-build-log-annotations.py "$RUNNER_TEMP/alpine-build.log" --last-chunks 10
+
+      - name: Upload complete Alpine build log
+        if: ${{ always() && steps.build_alpine.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenos-linux-alpine-build-log
+          path: ${{ runner.temp }}/alpine-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report hardware-ready ISO size and re-check ZenOS size budgets
+        id: size_check
+        shell: bash
+        run: |
+          base_line=$(grep -F 'Installed ZenOS base estimate:' "$RUNNER_TEMP/alpine-build.log" | tail -n 1 || true)
+          if [[ -z "$base_line" ]]; then
+            echo "::error title=Missing ZenOS base measurement::Build log did not report the package-tree estimate."
+            exit 1
+          fi
+          base_bytes=$(printf '%s\n' "$base_line" | sed -E 's/.*= ([0-9]+) bytes \(limit .*/\1/')
+          base_limit=2000000000
+          if [[ ! "$base_bytes" =~ ^[0-9]+$ ]]; then
+            echo "::error title=Invalid ZenOS base measurement::$base_line"
+            exit 1
+          fi
+          printf 'ZenOS base package-tree estimate: %s bytes (limit %s bytes).\n' "$base_bytes" "$base_limit"
+          echo "::notice title=ZenOS base package-tree estimate::$base_bytes bytes; limit $base_limit bytes"
+          if (( base_bytes > base_limit )); then
+            echo "::error title=ZenOS base estimate exceeds size limit::$base_bytes > $base_limit bytes"
+            exit 1
+          fi
+          iso=build/alpine-zenos-3.25/out/zenos-alpine.iso
+          bytes=$(stat --printf='%s' "$iso")
+          limit=750000000
+          printf 'ZenOS ISO: %s bytes (limit %s bytes).\n' "$bytes" "$limit"
+          echo "::notice title=ZenOS ISO size::$bytes bytes; limit $limit bytes"
+          if (( bytes > limit )); then
+            echo "::error title=ZenOS ISO exceeds size limit::$bytes > $limit bytes"
+            exit 1
+          fi
+          {
+            echo '## ZenOS size budgets'
+            echo
+            echo "- Base APK package-tree estimate: **$base_bytes bytes** (includes 64 MiB guard band)"
+            echo "- Base-system maximum: **$base_limit bytes**"
+            echo "- ISO file: $iso"
+            echo "- Measured size: **$bytes bytes**"
+            echo "- Maximum: **$limit bytes**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install QEMU, OVMF, and image tools for VM smoke tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 ovmf xorriso dosfstools util-linux e2fsprogs
+
+      - name: Boot Alpine ISO and capture screenshot/serial log
+        run: |
+          python3 tools/alpine/qemu_smoke.py \
+            --iso build/alpine-zenos-3.25/out/zenos-alpine.iso \
+            --output-dir build/alpine-zenos-3.25/qemu-smoke \
+            --seconds 90
+
+      - name: Install ZenOS on a disposable GPT disk in UEFI QEMU
+        timeout-minutes: 30
+        run: |
+          python3 tools/alpine/qemu_dualboot_smoke.py \
+            --iso build/alpine-zenos-3.25/out/zenos-alpine.iso \
+            --output-dir build/alpine-zenos-3.25/qemu-dualboot-smoke \
+            --timeout 1500
+
+      - name: Upload ZenOS Linux ISO
+        if: ${{ always() && steps.build_alpine.outcome == 'success' && steps.size_check.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenos-linux-alpine-3.25-x86_64-iso
+          path: build/alpine-zenos-3.25/out/zenos-alpine.iso
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Alpine QEMU screenshot and serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenos-linux-alpine-qemu-smoke
+          path: build/alpine-zenos-3.25/qemu-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload dual-boot QEMU install logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenos-linux-alpine-dualboot-qemu-smoke
+          path: build/alpine-zenos-3.25/qemu-dualboot-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Save Alpine image and APK caches
+        if: ${{ always() && steps.image_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/alpine-zenos-3.25/aports
+            build/alpine-zenos-3.25/work
+            build/alpine-zenos-3.25/apk-cache
+            build/alpine-zenos-3.25/glibc-apks
+            build/alpine-zenos-3.25/glibc-repository
+          key: alpine-3.25-image-${{ runner.os }}-${{ hashFiles('tools/alpine/build-image.sh', 'tools/alpine/fetch-glibc-apks.py', 'tools/alpine/keys/alpine-packaging-rsa.pub', 'tools/alpine/measure-base-size.py', 'tools/alpine/mkimg.zz_c_os.sh', 'tools/alpine/genapkovl-cos.sh', 'tools/alpine/c-os-packages.sh', 'tools/alpine/vendor/wlr-layer-shell-unstable-v1.xml', 'vendor/LDE/**', 'tools/alpine/c-os-launcher', 'tools/alpine/c-os-app-center', 'tools/alpine/c-os-installer', 'tools/alpine/c-os-install-root', 'tools/alpine/c-os-live-session', 'tools/alpine/c-os-lde-session', 'tools/alpine/c-os-user-session', 'tools/alpine/c-os-sway-session') }}-${{ github.sha }}

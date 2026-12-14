@@ -1,0 +1,187 @@
+const copy = {
+  ru: {
+    "meta.title": "ZenOS Linux — Alpine x86_64",
+    "meta.description": "ZenOS Linux — экспериментальная Alpine Linux x86_64 система с существующей оболочкой LDE на Wayland/Sway.",
+    "brand.home": "ZenOS Linux — наверх",
+    "nav.label": "Основная навигация",
+    "nav.system": "Система",
+    "nav.apps": "Приложения",
+    "nav.checks": "Проверки",
+    "nav.builds": "Сборки",
+    "language.label": "Switch to English",
+    "menu.label": "Открыть меню",
+    "menu.close": "Закрыть меню",
+    "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
+    "hero.titleA": "Linux, без лишнего.",
+    "hero.titleB": "Свой путь к рабочему столу.",
+    "hero.lede": "ZenOS Linux — экспериментальная Alpine-система с LDE на Wayland/Sway, универсальным ядром LTS и полным набором firmware. ISO загружается сразу в рабочий стол; Wi-Fi можно настроить прямо из LDE.",
+    "hero.actionBuilds": "Открыть сборки",
+    "hero.actionSource": "Исходный код",
+    "hero.note": "CI проверяет каждую сборку: размер ISO, загрузку рабочего стола и установку в QEMU.",
+    "profile.label": "Профиль ZenOS Linux",
+    "profile.caption": "LIVE IMAGE PROFILE",
+    "profile.subtitle": "Linux LTS · full firmware · LDE",
+    "profile.desktop": "LDE · Sway · foot",
+    "profile.tools": "Launcher · App Center",
+    "profile.budget": "ЛИМИТ ISO",
+    "facts.label": "Ключевые характеристики",
+    "facts.arch": "архитектура",
+    "facts.session": "сеанс LDE / Sway",
+    "facts.packages": "пакеты Alpine",
+    "facts.iso": "ядро и полный firmware",
+    "system.eyebrow": "ПРОСТАЯ ОСНОВА",
+    "system.title": "Alpine в основе. Только нужное на старте.",
+    "system.lede": "В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и графический установщик.",
+    "system.cardDesktop": "Оболочка LDE",
+    "system.cardDesktopCopy": "LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.",
+    "system.cardLauncher": "ZenOS Launcher",
+    "system.cardLauncherCopy": "Текстовые инструменты live-сеанса для сети, App Center и штатной настройки Alpine.",
+    "system.cardApps": "App Center",
+    "system.cardAppsCopy": "Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.",
+    "apps.eyebrow": "ПО ТВОЕМУ ВЫБОРУ",
+    "apps.title": "Сначала минимум. Остальное — через apk.",
+    "apps.lede": "Каталог оставляет лёгкие варианты рядом с полнофункциональными приложениями. Выбор пакета запускает его установку.",
+    "apps.details": "Пакеты и ограничения",
+    "apps.web": "Веб",
+    "apps.webNote": " лёгкий, но с ограничениями",
+    "apps.webFull": " — дополнительные браузеры",
+    "apps.mail": "Почта",
+    "apps.mailNote": " — терминальный клиент",
+    "apps.mailFull": " — полноценный GUI",
+    "apps.chat": "Чаты",
+    "apps.chatNote": " — XMPP и IRC в терминале",
+    "apps.media": "Видео",
+    "apps.mediaNote": " — плеер и запись экрана",
+    "apps.mediaFull": " — опционально, крупнее",
+    "runtime.eyebrow": "СЕТЬ И ГРАФИКА",
+    "runtime.title": "Для обычного железа — с запасным режимом.",
+    "runtime.network": "Ethernet и Wi-Fi",
+    "runtime.networkCopy": "NetworkManager управляет Ethernet и Wi-Fi в live-системе и после установки. Кнопка сети на панели LDE открывает nmtui.",
+    "runtime.graphics": "Software-renderer fallback",
+    "runtime.graphicsCopy": "Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.",
+    "checks.eyebrow": "ПРОВЕРКА В CI",
+    "checks.title": "Измеряем образ. Не обещаем на словах.",
+    "checks.copy": "Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
+    "checks.action": "Смотреть CI и артефакты",
+    "footer.note": "Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине."
+  },
+  en: {
+    "meta.title": "ZenOS Linux — Alpine x86_64",
+    "meta.description": "ZenOS Linux is an experimental Alpine Linux x86_64 system with the existing LDE desktop on Wayland/Sway.",
+    "brand.home": "ZenOS Linux — back to top",
+    "nav.label": "Primary navigation",
+    "nav.system": "System",
+    "nav.apps": "Apps",
+    "nav.checks": "Checks",
+    "nav.builds": "Builds",
+    "language.label": "Switch to Russian",
+    "menu.label": "Open menu",
+    "menu.close": "Close menu",
+    "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
+    "hero.titleA": "Linux, without the extra weight.",
+    "hero.titleB": "A desktop on your terms.",
+    "hero.lede": "ZenOS Linux is an experimental Alpine desktop with LDE on Wayland/Sway, a general-purpose LTS kernel, and a full firmware set. The live ISO boots straight to the desktop, with Wi-Fi setup available from LDE.",
+    "hero.actionBuilds": "View builds",
+    "hero.actionSource": "Source code",
+    "hero.note": "CI checks every build for ISO size, desktop boot, and a QEMU installation.",
+    "profile.label": "ZenOS Linux profile",
+    "profile.caption": "LIVE IMAGE PROFILE",
+    "profile.subtitle": "Linux LTS · full firmware · LDE",
+    "profile.desktop": "LDE · Sway · foot",
+    "profile.tools": "Launcher · App Center",
+    "profile.budget": "ISO SIZE CAP",
+    "facts.label": "Key specifications",
+    "facts.arch": "architecture",
+    "facts.session": "LDE / Sway session",
+    "facts.packages": "Alpine packages",
+    "facts.iso": "kernel and full firmware",
+    "system.eyebrow": "A SMALL BASE",
+    "system.titleA": "Alpine underneath.",
+    "system.titleB": "Only the essentials at boot.",
+    "system.lede": "The installed system includes host glibc 2.44 and glibc-dev alongside Alpine's main musl libc; individual application compatibility still needs testing. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
+    "system.cardDesktop": "LDE desktop shell",
+    "system.cardDesktopCopy": "LDE provides the panel, application menu, and settings on Sway/wlroots; no desktop download is needed at boot.",
+    "system.cardLauncher": "ZenOS Launcher",
+    "system.cardLauncherCopy": "A live-session recovery menu for networking, App Center, and Alpine's standard setup tools.",
+    "system.cardApps": "App Center",
+    "system.cardAppsCopy": "Selected applications install from Alpine repositories with apk, keeping the base ISO lean.",
+    "apps.eyebrow": "CHOOSE WHAT YOU NEED",
+    "apps.title": "Start small. Add the rest with apk.",
+    "apps.lede": "Lightweight options sit alongside full-featured applications. Selecting a package starts its installation.",
+    "apps.details": "Packages and trade-offs",
+    "apps.web": "Web",
+    "apps.webNote": " lightweight, with limitations",
+    "apps.webFull": " — optional browsers",
+    "apps.mail": "Email",
+    "apps.mailNote": " — terminal client",
+    "apps.mailFull": " — full desktop client",
+    "apps.chat": "Chat",
+    "apps.chatNote": " — terminal XMPP and IRC",
+    "apps.media": "Video",
+    "apps.mediaNote": " — player and screen recorder",
+    "apps.mediaFull": " — optional, larger install",
+    "runtime.eyebrow": "NETWORK AND GRAPHICS",
+    "runtime.title": "Built for everyday hardware, with a fallback.",
+    "runtime.network": "Ethernet and Wi-Fi",
+    "runtime.networkCopy": "NetworkManager handles Ethernet and Wi-Fi in the live and installed system. The LDE network button opens nmtui.",
+    "runtime.graphics": "Software-renderer fallback",
+    "runtime.graphicsCopy": "Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.",
+    "checks.eyebrow": "CI CHECKS",
+    "checks.title": "Measure the image. Don't just promise.",
+    "checks.copy": "Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
+    "checks.action": "View CI and artifacts",
+    "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
+  }
+};
+
+const languageToggle = document.getElementById("languageToggle");
+const menuToggle = document.getElementById("menuToggle");
+const siteNav = document.getElementById("siteNav");
+let language = "ru";
+
+try {
+  const saved = localStorage.getItem("zenos-linux-site-language");
+  if (saved === "ru" || saved === "en") language = saved;
+} catch (_) {
+  // The page remains usable when browser storage is disabled.
+}
+
+function setLanguage(next) {
+  language = next === "en" ? "en" : "ru";
+  document.documentElement.lang = language;
+  document.title = copy[language]["meta.title"];
+  document.querySelector('meta[name="description"]')?.setAttribute("content", copy[language]["meta.description"]);
+  document.querySelector('meta[property="og:title"]')?.setAttribute("content", copy[language]["meta.title"]);
+  document.querySelector('meta[property="og:description"]')?.setAttribute("content", copy[language]["meta.description"]);
+
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    const translated = copy[language][element.dataset.i18n];
+    if (translated) element.textContent = translated;
+  });
+  document.querySelectorAll("[data-i18n-aria]").forEach((element) => {
+    const translated = copy[language][element.dataset.i18nAria];
+    if (translated) element.setAttribute("aria-label", translated);
+  });
+  if (languageToggle) {
+    languageToggle.textContent = language === "ru" ? "EN" : "RU";
+    languageToggle.setAttribute("aria-pressed", language === "en" ? "true" : "false");
+  }
+  try { localStorage.setItem("zenos-linux-site-language", language); } catch (_) { /* optional */ }
+}
+
+function closeMenu() {
+  if (!menuToggle || !siteNav) return;
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.setAttribute("aria-label", copy[language]["menu.label"]);
+  siteNav.classList.remove("is-open");
+}
+
+languageToggle?.addEventListener("click", () => setLanguage(language === "ru" ? "en" : "ru"));
+menuToggle?.addEventListener("click", () => {
+  const open = menuToggle.getAttribute("aria-expanded") !== "true";
+  menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  menuToggle.setAttribute("aria-label", copy[language][open ? "menu.close" : "menu.label"]);
+  siteNav?.classList.toggle("is-open", open);
+});
+siteNav?.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+setLanguage(language);

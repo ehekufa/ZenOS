@@ -1,0 +1,8 @@
+# Local Alpine build tree and generated outputs.
+build/
+__pycache__/
+*.py[cod]
+*.o
+*.elf
+*.iso
+*.img

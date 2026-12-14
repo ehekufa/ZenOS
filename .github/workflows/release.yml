@@ -1,0 +1,42 @@
+name: Publish ZenOS release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Test and publish stable ZenOS release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify that the tag matches the shipped ZenOS version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(cat tools/alpine/zenos-version)" = "$version"
+
+      - name: Install the LDE regression-test dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zenos-release-venv"
+          "$RUNNER_TEMP/zenos-release-venv/bin/python" -m pip install --disable-pip-version-check Pillow
+
+      - name: Run ZenOS and LDE regression tests
+        run: make test PYTHON="$RUNNER_TEMP/zenos-release-venv/bin/python"
+
+      - name: Publish GitHub release with generated change notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "ZenOS $GITHUB_REF_NAME" --generate-notes --verify-tag

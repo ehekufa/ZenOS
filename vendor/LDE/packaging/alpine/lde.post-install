@@ -1,0 +1,19 @@
+#!/bin/sh
+# Пост-установка LDE: только подсказки, никаких изменений конфигурации Sway.
+# Мы намеренно не трогаем чужие настройки: биндинги добавляет пользователь
+# командой `lde-shell --shortcuts` (см. docs/lde.md).
+cat <<'MESSAGE'
+
+LDE установлен. Чтобы включить оболочку в Sway:
+
+  1. Добавьте в ~/.config/sway/config строки:
+       exec lde-shell
+       include ~/.config/sway/lde-shortcuts.conf
+  2. Сгенерируйте файл сочетаний клавиш:
+       lde-shell --shortcuts > ~/.config/sway/lde-shortcuts.conf
+  3. Перезагрузите Sway: swaymsg reload
+  4. Проверка окружения: lde-shell --doctor
+     Превью в браузере:    lde-preview
+
+MESSAGE
+exit 0

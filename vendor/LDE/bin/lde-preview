@@ -1,0 +1,16 @@
+#!/bin/sh
+set -u
+PATH="${PATH:+$PATH:}/usr/local/bin:/usr/bin:/bin"
+export PATH
+PYTHON=${LDE_PYTHON:-python3}
+for candidate in /usr/lib/lde "$(dirname "$0")/.."; do
+    if [ -f "$candidate/lde/__init__.py" ]; then
+        LDE_ROOT=$(CDPATH= cd -- "$candidate" && pwd)
+        break
+    fi
+done
+: "${LDE_ROOT:=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)}"
+export LDE_ROOT
+export PYTHONPATH="$LDE_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
+exec "$PYTHON" -m lde.cli --preview "$@"

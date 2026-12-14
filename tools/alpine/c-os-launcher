@@ -1,0 +1,346 @@
+#!/bin/sh
+# Recovery and system tools for the Alpine-based ZenOS live image.
+set -u
+
+# BusyBox init/getty may start this script without the login-shell PATH.
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+APP_CENTER=/usr/local/bin/c-os-app-center
+APP_INSTALLER=/usr/local/bin/c-os-installer
+ROOT_HELPER=/usr/local/sbin/c-os-install-root
+LIVE_INSTALL_USER=c-os-live
+
+is_root() {
+    [ "$(id -u)" -eq 0 ]
+}
+
+show_message() {
+    if command -v dialog >/dev/null 2>&1; then
+        dialog --title "ZenOS Launcher" --msgbox "$1" 12 78
+    else
+        printf '\n%s\n\n' "$1"
+        printf 'Press Enter to continue...'
+        IFS= read -r _ || true
+    fi
+}
+
+choose_action() {
+    if command -v dialog >/dev/null 2>&1; then
+        dialog --title "ZenOS Launcher" \
+            --menu "LDE is the ZenOS desktop. Choose a recovery or system tool." \
+            20 82 8 \
+            install "Open the graphical ZenOS disk installer" \
+            apps "Open the ZenOS App Center" \
+            network "Configure Ethernet or Wi-Fi" \
+            setup "Advanced Alpine setup (text)" \
+            shell "Return to the shell" 2>"$1"
+        return $?
+    fi
+
+    printf '\nZenOS Launcher\n'
+    printf '  1) Open the graphical ZenOS disk installer\n'
+    printf '  2) Open the ZenOS App Center\n'
+    printf '  3) Configure Ethernet or Wi-Fi\n'
+    printf '  4) Advanced Alpine setup (text)\n'
+    printf '  0) Return to the shell\n'
+    printf 'Choose: '
+    IFS= read -r choice || return 1
+    case "$choice" in
+        1) printf '%s\n' install > "$1" ;;
+        2) printf '%s\n' apps > "$1" ;;
+        3) printf '%s\n' network > "$1" ;;
+        4) printf '%s\n' setup > "$1" ;;
+        *) printf '%s\n' shell > "$1" ;;
+    esac
+}
+
+find_iso_repo() {
+    arch=$(apk --print-arch 2>/dev/null || printf '%s' x86_64)
+    for mount in /media/cdrom /run/media/cdrom /media/usb /run/media/usb; do
+        if [ -f "$mount/apks/$arch/APKINDEX.tar.gz" ]; then
+            # apk appends the architecture subdirectory to local repository roots.
+            printf '%s\n' "$mount/apks"
+            return 0
+        fi
+    done
+    return 1
+}
+
+run_apk() {
+    if is_root; then
+        apk "$@"
+    else
+        doas apk "$@"
+    fi
+}
+
+install_packages() {
+    local_repo=$(find_iso_repo || true)
+    if [ -n "$local_repo" ]; then
+        repos_file=$(mktemp)
+        printf '%s\n' "$local_repo" > "$repos_file"
+        if run_apk --repositories-file "$repos_file" add --no-progress "$@"; then
+            rm -f "$repos_file"
+            return 0
+        fi
+        rm -f "$repos_file"
+    fi
+
+    # Optional packages not included in the ISO come from Alpine repositories.
+    run_apk update || return 1
+    run_apk add --no-progress "$@"
+}
+
+prepare_live_user() {
+    id "$LIVE_INSTALL_USER" >/dev/null 2>&1 || \
+        adduser -D -h "/home/$LIVE_INSTALL_USER" -s /bin/ash "$LIVE_INSTALL_USER" || return 1
+    mkdir -p /home "/home/$LIVE_INSTALL_USER" || return 1
+    chmod 0755 / /bin /bin/ash /bin/busybox /usr /usr/bin /usr/local /usr/local/bin /home || return 1
+    chown "$LIVE_INSTALL_USER:$LIVE_INSTALL_USER" "/home/$LIVE_INSTALL_USER" || return 1
+    chmod 0700 "/home/$LIVE_INSTALL_USER" || return 1
+    for group in seat video input audio; do
+        addgroup "$LIVE_INSTALL_USER" "$group" >/dev/null 2>&1 || true
+    done
+}
+
+run_live_sway() {
+    renderer=$1
+    sway_config=${2:-/etc/sway/config}
+    uid=$(id -u "$LIVE_INSTALL_USER")
+    runtime_dir="/run/user/$uid"
+    mkdir -p "$runtime_dir" || return 1
+    chown "$LIVE_INSTALL_USER:$LIVE_INSTALL_USER" "$runtime_dir" || return 1
+    chmod 0700 "$runtime_dir" || return 1
+
+    common_env="HOME=/home/$LIVE_INSTALL_USER PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin TERM=dumb XDG_RUNTIME_DIR=$runtime_dir XDG_CURRENT_DESKTOP=LDE XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1 WLR_NO_HARDWARE_CURSORS=1 C_OS_LIVE_SESSION=1"
+    if [ "$renderer" = software ]; then
+        command="export $common_env WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=3.3; exec dbus-run-session sway --config \"$sway_config\""
+    else
+        command="export $common_env MESA_GL_VERSION_OVERRIDE=3.3; unset WLR_RENDERER LIBGL_ALWAYS_SOFTWARE; exec dbus-run-session sway --config \"$sway_config\""
+    fi
+    sway_log="/run/c-os-sway-$renderer.log"
+    : > "$sway_log"
+    su -s /bin/ash "$LIVE_INSTALL_USER" -c "$command" > "$sway_log" 2>&1
+}
+
+live_sway_error_details() {
+    escape=$(printf '\033')
+    for renderer in auto software; do
+        log_file="/run/c-os-sway-$renderer.log"
+        [ -f "$log_file" ] || continue
+        messages=$(grep -Ei 'error|fail|unable|permission|not found|no such|backend|renderer' \
+            "$log_file" 2>/dev/null | tail -n 8)
+        [ -n "$messages" ] || messages=$(tail -n 8 "$log_file" 2>/dev/null)
+        details=$(printf '%s\n' "$messages" | \
+            sed "s/${escape}\\[[0-9;?]*[ -/]*[@-~]//g" | \
+            tr '\r\n' ' ' | tr -cd '[:print:]' | cut -c 1-600)
+        [ -n "$details" ] || continue
+        printf '%s: %s\n' "$renderer" "$details"
+    done | tr '\r\n' ' ' | cut -c 1-1200
+}
+
+live_sway_error_log_b64() {
+    {
+        for renderer in auto software; do
+            log_file="/run/c-os-sway-$renderer.log"
+            [ -f "$log_file" ] || continue
+            printf '%s renderer log:\n' "$renderer"
+            tail -n 12 "$log_file" 2>/dev/null
+        done
+    } | base64 | tr -d '\r\n' | cut -c 1-4000
+}
+
+report_graphics_status() {
+    [ -c /dev/ttyS0 ] || return 0
+    printf '%s\n' "$1" > /dev/ttyS0
+}
+
+check_live_graphics() {
+    missing_graphics=
+    for program in sway dbus-run-session seatd lde-shell c-os-lde-session zenity foot; do
+        command -v "$program" >/dev/null 2>&1 || \
+            missing_graphics="${missing_graphics}${missing_graphics:+,}$program"
+    done
+    [ -z "$missing_graphics" ]
+}
+
+start_live_desktop() {
+    if ! check_live_graphics; then
+        report_graphics_status "C_OS_GRAPHICS_MISSING=$missing_graphics PATH=$PATH"
+        show_message "Не найдены компоненты рабочего стола LDE:$missing_graphics. Перезагрузитесь с актуальным ISO ZenOS."
+        return 1
+    fi
+    if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
+        details=$(tail -n 12 /run/c-os-lde-doctor.log 2>/dev/null | \
+            tr '\r\n' ' ' | tr -cd '[:print:]' | cut -c 1-1000)
+        report_graphics_status "C_OS_GRAPHICS_ERROR=LDE_doctor_failed details=$details"
+        show_message "Оболочка LDE не прошла проверку окружения.\n\n$details"
+        return 1
+    fi
+    report_graphics_status C_OS_GRAPHICS_READY
+
+    prepare_live_user || {
+        report_graphics_status C_OS_GRAPHICS_ERROR=live_user_preparation_failed
+        show_message "Не удалось подготовить временную учетную запись для рабочего стола."
+        return 1
+    }
+
+    rc-update add dbus default >/dev/null 2>&1 || true
+    rc-update add seatd default >/dev/null 2>&1 || true
+    rc-service dbus start >/dev/null 2>&1 || true
+    rc-service seatd start || {
+        report_graphics_status C_OS_GRAPHICS_ERROR=seatd_start_failed
+        show_message "Не удалось запустить seatd. Проверьте live-пакеты рабочего стола."
+        return 1
+    }
+
+    if [ "${C_OS_FORCE_SOFTWARE_RENDERER:-0}" = 1 ]; then
+        if ! run_live_sway software; then
+            details=$(live_sway_error_details)
+            log_b64=$(live_sway_error_log_b64)
+            report_graphics_status "C_OS_GRAPHICS_ERROR=sway_session_failed_renderer_pixman details=$details LOG_B64=$log_b64"
+            show_message "Не удалось запустить Sway с программным рендерингом. $details"
+            return 1
+        fi
+        return 0
+    fi
+
+    if run_live_sway auto; then
+        return 0
+    fi
+    report_graphics_status C_OS_GRAPHICS_RENDERER_RETRY=software
+    printf '%s\n' "Sway could not start with the automatic renderer; retrying with pixman." >&2
+    if ! run_live_sway software; then
+        details=$(live_sway_error_details)
+        log_b64=$(live_sway_error_log_b64)
+        report_graphics_status "C_OS_GRAPHICS_ERROR=sway_session_failed_renderer_pixman details=$details LOG_B64=$log_b64"
+        show_message "Не удалось запустить Sway с программным рендерингом. $details"
+        return 1
+    fi
+}
+
+start_graphical_installer() {
+    if ! is_root; then
+        if [ "$(id -un 2>/dev/null || true)" != "$LIVE_INSTALL_USER" ]; then
+            show_message "Для установки используйте временную учетную запись ZenOS live."
+            return 1
+        fi
+        if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+            show_message "Графический сеанс LDE не запущен."
+            return 1
+        fi
+        "$APP_INSTALLER"
+        return $?
+    fi
+
+    [ -x "$APP_INSTALLER" ] || {
+        show_message "Не найден графический компонент установщика ZenOS."
+        return 1
+    }
+    prepare_live_user || {
+        show_message "Не удалось подготовить временную учетную запись для установки."
+        return 1
+    }
+    rc-update add dbus default >/dev/null 2>&1 || true
+    rc-update add seatd default >/dev/null 2>&1 || true
+    rc-service dbus start >/dev/null 2>&1 || true
+    rc-service seatd start || return 1
+
+    if run_live_sway auto /etc/sway/c-os-installer.conf; then
+        return 0
+    fi
+    show_message "Sway не запустился автоматически; повторяем запуск с программным рендерингом."
+    run_live_sway software /etc/sway/c-os-installer.conf
+}
+
+current_ipv4_addresses() {
+    ip -o -4 addr show scope global 2>/dev/null | \
+        awk '{printf "%s: %s\n", $2, $4}'
+}
+
+configure_network() {
+    if ! command -v nmtui >/dev/null 2>&1; then
+        show_message "NetworkManager's text interface is missing. Reboot from a current ZenOS ISO."
+        return 1
+    fi
+
+    if is_root; then
+        "$ROOT_HELPER" --configure-network || {
+            show_message "Не удалось запустить NetworkManager. Проверьте компоненты live-сети."
+            return 1
+        }
+        nmtui || {
+            show_message "Не удалось открыть настройки сети."
+            return 1
+        }
+    else
+        doas "$ROOT_HELPER" --configure-network || {
+            show_message "Не удалось запустить NetworkManager. Проверьте компоненты live-сети."
+            return 1
+        }
+        doas nmtui || {
+            show_message "Не удалось открыть настройки сети."
+            return 1
+        }
+    fi
+
+    addresses=$(current_ipv4_addresses || true)
+    if [ -n "$addresses" ]; then
+        show_message "$(printf 'Сетевые настройки завершены. Активные IPv4-адреса:\n%s' "$addresses")"
+    else
+        show_message "IPv4-адрес пока не получен. Проверьте пароль Wi-Fi, DHCP или Ethernet и повторите подключение."
+        return 1
+    fi
+}
+
+run_system_setup() {
+    if is_root; then
+        setup-alpine
+    else
+        doas "$ROOT_HELPER" --setup-alpine || {
+            show_message "Не удалось запустить штатную настройку Alpine."
+            return 1
+        }
+    fi
+}
+
+main() {
+    case "${1:-}" in
+        --live-desktop)
+            [ "$#" -eq 1 ] || return 2
+            start_live_desktop
+            return $?
+            ;;
+        --installer)
+            [ "$#" -eq 1 ] || return 2
+            start_graphical_installer
+            return $?
+            ;;
+    esac
+
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    while :; do
+        : > "$tmp/action"
+        choose_action "$tmp/action" || return 0
+        action=$(cat "$tmp/action")
+        case "$action" in
+            install) start_graphical_installer ;;
+            apps)
+                install_dialog=0
+                command -v dialog >/dev/null 2>&1 || install_packages dialog || install_dialog=1
+                if [ "$install_dialog" -eq 0 ]; then
+                    "$APP_CENTER" || show_message "ZenOS App Center не смог установить выбранные пакеты."
+                else
+                    show_message "Не удалось установить интерфейс App Center. Проверьте сеть и репозитории Alpine."
+                fi
+                ;;
+            network) configure_network ;;
+            setup) run_system_setup ;;
+            *) return 0 ;;
+        esac
+    done
+}
+
+main "$@"

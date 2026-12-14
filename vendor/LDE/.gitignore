@@ -1,0 +1,16 @@
+# Генерируемое
+build/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Локальные кадры/скриншоты
+*.png
+!docs/images/*.png
+*.iso
+*.img
+
+# Архивы сборки
+*.tar.gz

@@ -1,0 +1,1328 @@
+#!/bin/sh
+# Root-only worker for the graphical ZenOS installer.
+set -eu
+
+LIVE_USER=c-os-live
+SUCCESS_MARKER=/run/c-os-install-success
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+PACKAGE_LIST=/usr/local/lib/c-os-packages.sh
+[ -r "$PACKAGE_LIST" ] || {
+    printf 'ZenOS installer: package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
+    exit 1
+}
+. "$PACKAGE_LIST"
+
+BACKUP_DIR=
+LIVE_STATE_SAVED=0
+ZENOS_SETUP_DISK=
+DUALBOOT_ROOT_MOUNT=
+DUALBOOT_ESP_MOUNT=
+DUALBOOT_DEV_BIND=
+DUALBOOT_PROC_BIND=
+DUALBOOT_SYS_BIND=
+DUALBOOT_EFIVARS_MOUNTED=0
+EFI_VARS_PATH=/sys/firmware/efi/efivars
+newline='
+'
+
+message() {
+    printf '%s\n' "$*"
+}
+
+fail() {
+    message "ZenOS installer: $*" >&2
+    exit 1
+}
+
+require_root() {
+    [ "$(id -u)" -eq 0 ] || fail "this operation requires administrator privileges"
+}
+
+report_live_status() {
+    require_root
+    [ "$#" -ge 1 ] || fail "missing live graphics status"
+    status=$1
+    shift
+    log_b64_present=0
+    log_b64=
+    case "$status" in
+        C_OS_LDE_SESSION_STARTED|C_OS_LDE_SESSION_READY)
+            [ "$#" -eq 0 ] || fail "unexpected live status details"
+            ;;
+        C_OS_GRAPHICS_ERROR=LDE_runtime_exit|C_OS_GRAPHICS_ERROR=LDE_session_not_ready)
+            [ "$#" -eq 1 ] || fail "expected one live status detail argument"
+            details=$1
+            case "$details" in
+                *" LOG_B64="*)
+                    log_b64=${details#* LOG_B64=}
+                    details=${details% LOG_B64=*}
+                    log_b64=$(printf '%s' "$log_b64" | \
+                        tr -cd 'A-Za-z0-9+/=' | cut -c 1-1000)
+                    log_b64_present=1
+                    ;;
+            esac
+            details=$(printf '%s' "$details" | tr -cd '[:print:]' | cut -c 1-1200)
+            [ -z "$details" ] || status="$status details=$details"
+            ;;
+        *)
+            fail "unrecognized live graphics status"
+            ;;
+    esac
+    [ -c /dev/ttyS0 ] || return 0
+    printf '%s\n' "$status" > /dev/ttyS0
+    if [ "$log_b64_present" -eq 1 ]; then
+        printf 'C_OS_LDE_LOG_B64=%s\n' "$log_b64" > /dev/ttyS0
+    fi
+}
+
+has_global_ipv4() {
+    ip -o -4 addr show scope global 2>/dev/null | grep -q .
+}
+
+is_mounted_device() {
+    device=$1
+    device_real=$(readlink -f "$device" 2>/dev/null || printf '%s' "$device")
+    awk -v dev="$device" -v real="$device_real" \
+        '$1 == dev || $1 == real { mounted = 1 }
+         END { exit mounted ? 0 : 1 }' /proc/mounts
+}
+
+is_active_swap_device() {
+    device=$1
+    device_real=$(readlink -f "$device" 2>/dev/null || printf '%s' "$device")
+    awk -v dev="$device" -v real="$device_real" \
+        'NR > 1 && ($1 == dev || $1 == real) { active = 1 }
+         END { exit active ? 0 : 1 }' /proc/swaps
+}
+
+valid_block_device_path() {
+    device=$1
+    case "$device" in
+        /dev/*) ;;
+        *) return 1 ;;
+    esac
+    device_name=${device#/dev/}
+    case "$device_name" in
+        ''|*/*|*[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    [ -b "$device" ] && [ -e "/sys/class/block/$device_name" ]
+}
+
+partition_parent_disk() {
+    partition=$1
+    valid_block_device_path "$partition" || return 1
+    partition_name=${partition#/dev/}
+    [ -r "/sys/class/block/$partition_name/partition" ] || return 1
+    partition_sys=$(readlink -f "/sys/class/block/$partition_name" 2>/dev/null) || return 1
+    disk_name=${partition_sys%/*}
+    disk_name=${disk_name##*/}
+    [ -n "$disk_name" ] && [ "$disk_name" != "$partition_name" ] || return 1
+    [ -b "/dev/$disk_name" ] && [ -d "/sys/block/$disk_name/device" ] || return 1
+    printf '/dev/%s\n' "$disk_name"
+}
+
+read_partition_metadata() {
+    partition=$1
+    metadata=$(blkid -p -o export "$partition" 2>/dev/null || true)
+    PARTITION_SCHEME=$(printf '%s\n' "$metadata" | awk -F= '$1 == "PART_ENTRY_SCHEME" { print tolower($2); exit }')
+    PARTITION_TYPE=$(printf '%s\n' "$metadata" | awk -F= '$1 == "PART_ENTRY_TYPE" { print tolower($2); exit }')
+    PARTITION_FS=$(printf '%s\n' "$metadata" | awk -F= '$1 == "TYPE" { print tolower($2); exit }')
+}
+
+partition_size_mib() {
+    partition=$1
+    partition_name=${partition#/dev/}
+    sectors=$(cat "/sys/class/block/$partition_name/size" 2>/dev/null || printf '0')
+    case "$sectors" in
+        ''|*[!0-9]*) printf '0\n' ;;
+        *) printf '%s\n' "$((sectors / 2048))" ;;
+    esac
+}
+
+partition_model() {
+    disk=$1
+    disk_name=${disk#/dev/}
+    model=$(cat "/sys/block/$disk_name/device/model" 2>/dev/null | \
+        tr '\n|' '  ' | tr -cd '[:print:]' | cut -c 1-64 || true)
+    [ -n "$model" ] || model="Виртуальный диск"
+    printf '%s\n' "$model"
+}
+
+is_eligible_dualboot_root_partition() {
+    partition=$1
+    [ -d /sys/firmware/efi ] || return 1
+    valid_block_device_path "$partition" || return 1
+    partition_parent_disk "$partition" >/dev/null || return 1
+    is_mounted_device "$partition" && return 1
+    is_active_swap_device "$partition" && return 1
+    read_partition_metadata "$partition"
+    [ "$PARTITION_SCHEME" = gpt ] || return 1
+    [ "$PARTITION_TYPE" = 0fc63daf-8483-4772-8e79-3d69d8477de4 ] || return 1
+    case "$PARTITION_FS" in
+        ''|ext2|ext3|ext4|btrfs|xfs) ;;
+        *) return 1 ;;
+    esac
+    [ "$(partition_size_mib "$partition")" -ge 12288 ]
+}
+
+is_eligible_dualboot_esp() {
+    partition=$1
+    [ -d /sys/firmware/efi ] || return 1
+    valid_block_device_path "$partition" || return 1
+    partition_parent_disk "$partition" >/dev/null || return 1
+    is_mounted_device "$partition" && return 1
+    read_partition_metadata "$partition"
+    [ "$PARTITION_SCHEME" = gpt ] || return 1
+    [ "$PARTITION_TYPE" = c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || return 1
+    case "$PARTITION_FS" in
+        vfat|fat|msdos) ;;
+        *) return 1 ;;
+    esac
+}
+
+esp_has_windows_bootloader() {
+    esp_device=$1
+    probe_dir=$(mktemp -d /run/c-os-esp-probe.XXXXXX) || return 1
+    modprobe vfat >/dev/null 2>&1 || true
+    if ! mount -t vfat -o ro,nosuid,nodev,noexec "$esp_device" "$probe_dir" >/dev/null 2>&1; then
+        rmdir "$probe_dir" 2>/dev/null || true
+        return 1
+    fi
+    windows_loader=$probe_dir/EFI/Microsoft/Boot/bootmgfw.efi
+    if [ -s "$windows_loader" ] && [ ! -e "$probe_dir/EFI/ZenOS" ]; then
+        result=0
+    else
+        result=1
+    fi
+    umount "$probe_dir" >/dev/null 2>&1 || result=1
+    rmdir "$probe_dir" 2>/dev/null || true
+    return "$result"
+}
+
+list_dualboot_root_partitions() {
+    [ -d /sys/firmware/efi ] || return 0
+    for partition_sys in /sys/class/block/*; do
+        [ -r "$partition_sys/partition" ] || continue
+        partition_name=${partition_sys##*/}
+        partition=/dev/$partition_name
+        is_eligible_dualboot_root_partition "$partition" || continue
+        disk=$(partition_parent_disk "$partition") || continue
+        size_mib=$(partition_size_mib "$partition")
+        size_label=$(awk -v mib="$size_mib" 'BEGIN {
+            if (mib >= 1024) printf "%.1f GiB", mib / 1024
+            else printf "%d MiB", mib
+        }')
+        model=$(partition_model "$disk")
+        filesystem=${PARTITION_FS:-неформатированный}
+        printf '%s|%s|%s|%s|%s\n' \
+            "$partition" "$size_label" "$disk" "$model" "$filesystem"
+    done
+}
+
+list_dualboot_esps() {
+    root_partition=$1
+    is_eligible_dualboot_root_partition "$root_partition" || \
+        fail "select an unmounted GPT Linux filesystem partition of at least 12 GiB"
+    selected_disk=$(partition_parent_disk "$root_partition") || \
+        fail "could not identify the selected Linux partition's physical disk"
+    for partition_sys in /sys/class/block/*; do
+        [ -r "$partition_sys/partition" ] || continue
+        partition_name=${partition_sys##*/}
+        partition=/dev/$partition_name
+        is_eligible_dualboot_esp "$partition" || continue
+        disk=$(partition_parent_disk "$partition") || continue
+        [ "$disk" = "$selected_disk" ] || continue
+        esp_has_windows_bootloader "$partition" || continue
+        size_mib=$(partition_size_mib "$partition")
+        size_label=$(awk -v mib="$size_mib" 'BEGIN {
+            if (mib >= 1024) printf "%.1f GiB", mib / 1024
+            else printf "%d MiB", mib
+        }')
+        model=$(partition_model "$disk")
+        printf '%s|%s|%s|%s\n' "$partition" "$size_label" "$disk" "$model"
+    done
+}
+
+validate_dualboot_targets() {
+    install_root_partition=$1
+    install_esp_partition=$2
+    [ -d /sys/firmware/efi ] || \
+        fail "dual boot requires that ZenOS was started in UEFI mode"
+    is_eligible_dualboot_root_partition "$install_root_partition" || \
+        fail "the selected Linux partition is mounted, too small, or is not a GPT Linux filesystem partition"
+    is_eligible_dualboot_esp "$install_esp_partition" || \
+        fail "the selected EFI partition is not an unmounted GPT EFI System Partition"
+    root_disk=$(partition_parent_disk "$install_root_partition") || \
+        fail "could not identify the Linux partition's physical disk"
+    esp_disk=$(partition_parent_disk "$install_esp_partition") || \
+        fail "could not identify the EFI partition's physical disk"
+    [ "$root_disk" = "$esp_disk" ] || \
+        fail "the Linux partition and Windows EFI System Partition must be on the same disk"
+    [ "$install_root_partition" != "$install_esp_partition" ] || \
+        fail "the Linux partition and EFI System Partition must be different partitions"
+    esp_has_windows_bootloader "$install_esp_partition" || \
+        fail "the selected EFI partition must contain EFI/Microsoft/Boot/bootmgfw.efi and must not already contain EFI/ZenOS"
+    install_disk=$root_disk
+}
+
+preflight() {
+    require_root
+    preflight_mode=${1:-full-disk}
+    case "$preflight_mode" in
+        full-disk) ;;
+        dualboot)
+            [ -d /sys/firmware/efi ] || \
+                fail "dual boot is available only when ZenOS is started in UEFI mode"
+            ;;
+        *) fail "unknown installer preflight mode" ;;
+    esac
+    [ -x /usr/sbin/setup-disk ] || fail "Alpine disk setup tools are missing from this live image"
+    if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
+        details=$(tail -n 8 /run/c-os-lde-doctor.log | tr '\r\n' ' ' | cut -c 1-600)
+        fail "the LDE runtime or wlroots layer-shell protocol is incomplete: $details"
+    fi
+    disk_packages="sfdisk e2fsprogs linux-lts"
+    if [ -d /sys/firmware/efi ]; then
+        disk_packages="$disk_packages grub-efi dosfstools"
+    else
+        disk_packages="$disk_packages syslinux"
+    fi
+    if [ "$preflight_mode" = dualboot ]; then
+        disk_packages="$disk_packages $C_OS_DUALBOOT_PACKAGES"
+    fi
+    if ! has_global_ipv4; then
+        attempts=0
+        rc-update add networkmanager default >/dev/null 2>&1 || true
+        rc-service dbus start >/dev/null 2>&1 || true
+        rc-service networkmanager restart >/dev/null 2>&1 || \
+            rc-service networkmanager start >/dev/null 2>&1 || true
+        while [ "$attempts" -lt 15 ] && ! has_global_ipv4; do
+            sleep 1
+            attempts=$((attempts + 1))
+        done
+        has_global_ipv4 || \
+            fail "NetworkManager has not obtained IPv4. Check Ethernet or Wi-Fi settings and retry."
+    fi
+    apk update --no-progress || fail "Could not refresh Alpine repositories; check Internet access and DNS."
+    # Intentional word splitting: these are fixed, reviewed APK package IDs.
+    # shellcheck disable=SC2086
+    apk add --simulate --no-progress $C_OS_DESKTOP_PACKAGES $disk_packages || \
+        fail "One or more LDE desktop or disk-setup packages are unavailable from the configured Alpine repositories."
+    apk add --simulate --no-progress $C_OS_GLIBC_PACKAGES || \
+        fail "The pinned full glibc repository is unavailable or its package dependencies do not resolve."
+}
+
+run_advanced_setup() {
+    require_root
+    [ -x /usr/sbin/setup-alpine ] || \
+        fail "Alpine's setup tools are missing from this live image"
+    exec /usr/sbin/setup-alpine
+}
+
+configure_live_network() {
+    require_root
+    command -v rc-service >/dev/null 2>&1 || \
+        fail "OpenRC service management is unavailable"
+    rc-update add dbus default >/dev/null 2>&1 || true
+    rc-update add networkmanager default >/dev/null 2>&1 || \
+        fail "could not enable NetworkManager for the live session"
+    rc-service dbus start >/dev/null 2>&1 || \
+        fail "could not start the system D-Bus service"
+    rc-service networkmanager start >/dev/null 2>&1 || \
+        rc-service networkmanager restart >/dev/null 2>&1 || \
+        fail "could not start NetworkManager"
+
+    if has_global_ipv4; then
+        message "NetworkManager is running and the live system has an IPv4 connection."
+    else
+        message "NetworkManager is running. Use nmtui to connect to Ethernet or Wi-Fi."
+    fi
+}
+
+read_install_config() {
+    config_file=$1
+    install_mode=${2:-full-disk}
+    case "$install_mode" in
+        full-disk|dualboot) ;;
+        *) fail "unknown installation mode" ;;
+    esac
+    case "$config_file" in
+        /run/c-os-installer-config.*) ;;
+        *) fail "the temporary installer settings file is not in /run" ;;
+    esac
+    [ -f "$config_file" ] || fail "the temporary installer settings file is missing"
+    [ ! -L "$config_file" ] || fail "installer settings must be a regular temporary file"
+    mode=$(stat -c '%a' "$config_file" 2>/dev/null || true)
+    [ "$mode" = 600 ] || fail "installer settings must be readable only by their owner"
+
+    owner=$(stat -c '%u' "$config_file" 2>/dev/null || true)
+    installer_uid=$(id -u "$LIVE_USER" 2>/dev/null || true)
+    [ -n "$installer_uid" ] && [ "$owner" = "$installer_uid" ] || \
+        fail "installer settings are not owned by the temporary installer account"
+
+    exec 3< "$config_file"
+    if [ "$install_mode" = full-disk ]; then
+        IFS= read -r install_disk <&3 || fail "missing target disk"
+        IFS= read -r install_user <&3 || fail "missing account name"
+        IFS= read -r install_full_name <&3 || fail "missing account display name"
+        IFS= read -r install_hostname <&3 || fail "missing computer name"
+        IFS= read -r install_password <&3 || fail "missing account password"
+    else
+        IFS= read -r install_root_partition <&3 || fail "missing Linux root partition"
+        IFS= read -r install_esp_partition <&3 || fail "missing Windows EFI System Partition"
+        IFS= read -r install_user <&3 || fail "missing account name"
+        IFS= read -r install_full_name <&3 || fail "missing account display name"
+        IFS= read -r install_hostname <&3 || fail "missing computer name"
+        IFS= read -r install_password <&3 || fail "missing account password"
+    fi
+    if IFS= read -r extra <&3; then
+        fail "installer settings contain unexpected extra fields"
+    fi
+    exec 3<&-
+
+    case "$install_user" in
+        ''|[!a-z_]*|*[!a-z0-9_-]*) fail "use a lowercase Linux account name" ;;
+        root|c-os-live) fail "that account name is reserved by the live installer" ;;
+    esac
+    [ "${#install_user}" -le 31 ] || fail "account name is too long"
+    [ -n "$install_full_name" ] || fail "enter a display name"
+    case "$install_full_name" in
+        *:*|*'|'*) fail "the display name cannot contain ':' or '|'" ;;
+    esac
+    case "$install_hostname" in
+        ''|-*|*-|*[!a-z0-9-]*) fail "computer name must use lowercase letters, numbers, and internal hyphens" ;;
+    esac
+    [ "${#install_hostname}" -le 63 ] || fail "computer name is too long"
+    [ "${#install_password}" -ge 8 ] || fail "account password must have at least 8 characters"
+    [ "${#install_password}" -le 128 ] || fail "account password is too long"
+    case "$install_password" in
+        *:*|*"$newline"*) fail "password cannot contain ':' or a newline" ;;
+    esac
+    if [ "$install_mode" = full-disk ]; then
+        case "$install_disk" in
+            /dev/*) ;;
+            *) fail "invalid target disk path" ;;
+        esac
+        disk_name=${install_disk#/dev/}
+        case "$disk_name" in
+            ''|*[!A-Za-z0-9._-]*) fail "invalid target disk name" ;;
+        esac
+        [ -b "$install_disk" ] || fail "the selected disk is no longer available"
+        [ -d "/sys/block/$disk_name/device" ] || \
+            fail "select a whole disk, not an individual partition"
+        if awk -v disk="$install_disk" '
+            $1 == disk { mounted = 1 }
+            index($1, disk) == 1 {
+                suffix = substr($1, length(disk) + 1)
+                if (suffix ~ /^p?[0-9]+$/) mounted = 1
+            }
+            END { exit mounted ? 0 : 1 }
+        ' /proc/mounts; then
+            fail "the selected disk has a mounted partition; choose another disk"
+        fi
+    else
+        validate_dualboot_targets "$install_root_partition" "$install_esp_partition"
+    fi
+    if [ "$install_user" != c-os ] && id "$install_user" >/dev/null 2>&1; then
+        fail "that account name is already in use"
+    fi
+}
+
+backup_path() {
+    relative_path=$1
+    source_path=/$relative_path
+    backup_path=$BACKUP_DIR/$relative_path
+    if [ -e "$source_path" ] || [ -L "$source_path" ]; then
+        mkdir -p "${backup_path%/*}"
+        cp -a "$source_path" "$backup_path"
+        printf '%s\n' "$relative_path" >> "$BACKUP_DIR/manifest"
+    else
+        printf '!%s\n' "$relative_path" >> "$BACKUP_DIR/manifest"
+    fi
+}
+
+backup_live_state() {
+    BACKUP_DIR=$(mktemp -d /run/c-os-installer-backup.XXXXXX)
+    : > "$BACKUP_DIR/manifest"
+    for relative_path in \
+        etc/passwd etc/group etc/shadow etc/gshadow \
+        etc/apk/world etc/apk/repositories etc/apk/protected_paths.d/lbu.list \
+        etc/doas.conf etc/hostname etc/hosts etc/inittab \
+        etc/os-release etc/issue etc/issue.net etc/default/grub \
+        etc/network/interfaces etc/runlevels/default \
+        etc/greetd/config.toml etc/sway \
+        etc/init.d/c-os-home etc/init.d/c-os-network-status \
+        usr/local/lib/c-os-packages.sh \
+        usr/local/bin/c-os-launcher usr/local/bin/c-os-app-center \
+        usr/local/bin/c-os-installer usr/local/bin/c-os-lde-session \
+        usr/local/sbin/c-os-install-root usr/local/sbin/c-os-live-session \
+        usr/local/sbin/c-os-user-session usr/local/sbin/c-os-sway-session \
+        usr/local/sbin/c-os-update \
+        etc/xdg/xdg-desktop-portal/sway-portals.conf \
+        usr/share/applications/c-os-launcher.desktop \
+        usr/share/applications/c-os-app-center.desktop \
+        usr/share/applications/c-os-installer.desktop; do
+        backup_path "$relative_path"
+    done
+    backup_path home/c-os-live
+    if [ "$install_user" = c-os ]; then
+        backup_path home/c-os
+    fi
+    LIVE_STATE_SAVED=1
+}
+
+restore_live_state() {
+    [ "$LIVE_STATE_SAVED" -eq 1 ] || return 0
+    while IFS= read -r relative_path; do
+        case "$relative_path" in
+            !*)
+                relative_path=${relative_path#!}
+                rm -rf "/$relative_path"
+                ;;
+            *)
+                rm -rf "/$relative_path"
+                mkdir -p "/${relative_path%/*}"
+                cp -a "$BACKUP_DIR/$relative_path" "/$relative_path"
+                ;;
+        esac
+    done < "$BACKUP_DIR/manifest"
+    rm -rf "$BACKUP_DIR"
+    BACKUP_DIR=
+    LIVE_STATE_SAVED=0
+}
+
+is_mountpoint_path() {
+    mount_path=$1
+    awk -v path="$mount_path" '$2 == path { mounted = 1 }
+        END { exit mounted ? 0 : 1 }' /proc/mounts
+}
+
+ensure_efi_variables_mounted() {
+    [ -d /sys/firmware/efi ] || \
+        fail "dual boot requires that ZenOS was started in UEFI mode"
+    [ -d "$EFI_VARS_PATH" ] || \
+        fail "the EFI variables mount point is unavailable; no partition has been formatted"
+    efivars_type=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $3; exit }' /proc/mounts)
+    case "$efivars_type" in
+        efivarfs) ;;
+        '')
+            mount -t efivarfs -o nosuid,nodev,noexec efivarfs "$EFI_VARS_PATH" || \
+                fail "could not mount EFI variables; no partition has been formatted"
+            DUALBOOT_EFIVARS_MOUNTED=1
+            ;;
+        *)
+            fail "EFI variables are mounted with an unexpected filesystem; no partition has been formatted"
+            ;;
+    esac
+    efivars_options=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $4; exit }' /proc/mounts)
+    case ",$efivars_options," in
+        *,ro,*) fail "EFI variables are read-only; no partition has been formatted" ;;
+    esac
+}
+
+cleanup_efi_variables() {
+    [ "$DUALBOOT_EFIVARS_MOUNTED" -eq 1 ] || return 0
+    efivars_type=$(awk -v path="$EFI_VARS_PATH" \
+        '$2 == path { print $3; exit }' /proc/mounts)
+    if [ "$efivars_type" = efivarfs ]; then
+        umount "$EFI_VARS_PATH" >/dev/null 2>&1 || true
+    fi
+    DUALBOOT_EFIVARS_MOUNTED=0
+}
+
+cleanup_dualboot_mounts() {
+    for mount_path in \
+        "$DUALBOOT_SYS_BIND" "$DUALBOOT_PROC_BIND" "$DUALBOOT_DEV_BIND" \
+        "$DUALBOOT_ESP_MOUNT" "$DUALBOOT_ROOT_MOUNT"; do
+        [ -n "$mount_path" ] || continue
+        if is_mountpoint_path "$mount_path"; then
+            umount "$mount_path" >/dev/null 2>&1 || true
+        fi
+    done
+    [ -z "$DUALBOOT_ESP_MOUNT" ] || \
+        rmdir "$DUALBOOT_ESP_MOUNT" 2>/dev/null || true
+    [ -z "$DUALBOOT_ROOT_MOUNT" ] || \
+        rmdir "$DUALBOOT_ROOT_MOUNT" 2>/dev/null || true
+    DUALBOOT_ROOT_MOUNT=
+    DUALBOOT_ESP_MOUNT=
+    DUALBOOT_DEV_BIND=
+    DUALBOOT_PROC_BIND=
+    DUALBOOT_SYS_BIND=
+}
+
+cleanup() {
+    cleanup_dualboot_mounts
+    cleanup_efi_variables
+    restore_live_state
+}
+
+remove_live_account() {
+    # The installer session remains alive after its temporary accounts are
+    # removed from the files copied to disk. Restore the live-only records
+    # after setup-disk finishes so the graphical session can offer a reboot.
+    for account_file in passwd shadow; do
+        source_file=/etc/$account_file
+        [ -f "$source_file" ] || continue
+        awk -F: -v live1="$LIVE_USER" -v live2=c-os \
+            '$1 != live1 && $1 != live2 { print }' "$source_file" \
+            > "$BACKUP_DIR/$account_file.filtered"
+        cat "$BACKUP_DIR/$account_file.filtered" > "$source_file"
+    done
+    for group_file in group gshadow; do
+        source_file=/etc/$group_file
+        [ -f "$source_file" ] || continue
+        awk -F: -v live1="$LIVE_USER" -v live2=c-os '
+            BEGIN { OFS = ":" }
+            $1 == live1 || $1 == live2 { next }
+            {
+                limit = ($0 ~ /:/) ? 4 : 0
+                for (field = 3; field <= limit; field++) {
+                    count = split($field, members, ",")
+                    cleaned = ""
+                    for (i = 1; i <= count; i++) {
+                        if (members[i] != "" && members[i] != live1 && members[i] != live2)
+                            cleaned = cleaned (cleaned == "" ? "" : ",") members[i]
+                    }
+                    $field = cleaned
+                }
+                print
+            }
+        ' "$source_file" > "$BACKUP_DIR/$group_file.filtered"
+        cat "$BACKUP_DIR/$group_file.filtered" > "$source_file"
+    done
+    chmod 0644 /etc/passwd /etc/group
+    [ ! -f /etc/shadow ] || chmod 0640 /etc/shadow
+    [ ! -f /etc/gshadow ] || chmod 0640 /etc/gshadow
+    if [ "$install_user" = c-os ]; then
+        rm -rf /home/c-os
+    fi
+}
+
+include_lbu_files() {
+    for file in "$@"; do
+        [ -e "$file" ] || [ -L "$file" ] || fail "cannot persist missing file: $file"
+        lbu include "$file" || fail "could not persist $file in the installed system"
+    done
+}
+
+include_lbu_tree() {
+    tree=$1
+    [ -d "$tree" ] || fail "cannot persist missing directory: $tree"
+    find "$tree" -type f -print | while IFS= read -r file; do
+        lbu include "$file" || exit 1
+    done || fail "could not persist files under $tree"
+}
+
+prepare_installed_system() {
+    remove_live_account
+
+    adduser -D -h "/home/$install_user" -s /bin/ash \
+        -g "$install_full_name" "$install_user" || \
+        fail "could not create the first desktop account"
+    printf '%s:%s\n' "$install_user" "$install_password" | chpasswd || \
+        fail "could not set the desktop account password"
+    install_uid=$(id -u "$install_user")
+    install_gid=$(id -g "$install_user")
+    home_dir=/home/$install_user
+    : > "$home_dir/.c-os-install-home"
+    chown "$install_uid:$install_gid" "$home_dir/.c-os-install-home" || \
+        fail "could not prepare the first account home directory"
+    find "$home_dir" \( -type f -o -type l \) \
+        -exec lbu include '{}' \; || \
+        fail "could not persist the new account home files"
+
+    cat > /etc/init.d/c-os-home <<EOF
+#!/sbin/openrc-run
+description="Prepare the first ZenOS desktop home directory"
+
+C_OS_HOME_UID=$install_uid
+C_OS_HOME_GID=$install_gid
+C_OS_HOME_DIR=/home/$install_user
+C_OS_HOME_MARKER=/var/lib/c-os-home-setup.done
+
+depend() {
+    need localmount
+    before greetd
+}
+
+start() {
+    [ -e "\$C_OS_HOME_MARKER" ] && return 0
+    ebegin "Preparing the first desktop account home directory"
+    if ! mkdir -p "\$C_OS_HOME_DIR" ||
+        ! chown -R "\$C_OS_HOME_UID:\$C_OS_HOME_GID" "\$C_OS_HOME_DIR" ||
+        ! chmod 0750 "\$C_OS_HOME_DIR"; then
+        eend 1
+        return 1
+    fi
+    rm -f /etc/apk/protected_paths.d/lbu.list || true
+    : > "\$C_OS_HOME_MARKER" || {
+        eend 1
+        return 1
+    }
+    eend 0
+}
+EOF
+    chmod 0755 /etc/init.d/c-os-home
+    home_setup_link=/etc/runlevels/default/c-os-home
+    ln -snf /etc/init.d/c-os-home "$home_setup_link"
+
+    for group in wheel seat video audio input plugdev; do
+        addgroup "$install_user" "$group" >/dev/null 2>&1 || {
+            [ "$group" != wheel ] && [ "$group" != seat ] || \
+                fail "could not add the first account to the $group group"
+        }
+    done
+    passwd -l root >/dev/null 2>&1 || fail "could not lock direct root login"
+
+    printf '%s\n' alpine-base > /etc/apk/world
+    # Intentional word splitting: fixed package IDs were checked during preflight.
+    # shellcheck disable=SC2086
+    for package in $C_OS_DESKTOP_PACKAGES; do
+        printf '%s\n' "$package" >> /etc/apk/world
+    done
+    # Glibc is not part of the live APK world. setup-disk installs its pinned
+    # APK files into the target root only after the Alpine base is bootstrapped.
+    if [ "$install_mode" = dualboot ]; then
+        printf '%s\n' grub-efi >> /etc/apk/world
+    fi
+
+    printf '%s\n' "$install_hostname" > /etc/hostname
+    cat > /etc/hosts <<EOF
+127.0.0.1 localhost $install_hostname
+::1       localhost $install_hostname
+EOF
+
+    mkdir -p /etc/NetworkManager/system-connections
+    cat > /etc/NetworkManager/NetworkManager.conf <<'EOF'
+[main]
+plugins=keyfile,ifupdown
+
+[ifupdown]
+managed=true
+
+[device-ethernet]
+match-device=type:ethernet
+managed=1
+
+[device-wifi]
+match-device=type:wifi
+managed=1
+EOF
+    chmod 0644 /etc/NetworkManager/NetworkManager.conf
+    chmod 0700 /etc/NetworkManager/system-connections
+    cat > /etc/NetworkManager/system-connections/zenos-wired.nmconnection <<'EOF'
+[connection]
+id=ZenOS Ethernet
+uuid=058a74ce-8780-47a8-b1e7-225d75e37ac6
+type=ethernet
+autoconnect=true
+autoconnect-priority=-100
+
+[ethernet]
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
+EOF
+    chmod 0600 /etc/NetworkManager/system-connections/zenos-wired.nmconnection
+
+    # greetd owns tty1 in the installed system; leave the other recovery gettys.
+    live_getty='tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1'
+    grep -qF "$live_getty" /etc/inittab || \
+        fail "the live console configuration is missing; reboot from the current ZenOS ISO"
+    sed -i 's@^tty1::respawn:/sbin/getty -n -l /usr/local/sbin/c-os-live-session 38400 tty1$@# tty1 is managed by greetd@' /etc/inittab
+
+    mkdir -p /etc/greetd /etc/runlevels/default /etc/runlevels/sysinit
+    cat > /etc/greetd/config.toml <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "agreety --cmd /usr/local/sbin/c-os-user-session"
+user = "greetd"
+EOF
+    chmod 0644 /etc/greetd/config.toml
+
+    # eudev owns hardware discovery; NetworkManager, seatd, and greetd are
+    # enabled on the installed system. The DHCP status helper is live-only.
+    rm -f /etc/network/interfaces
+    rm -f \
+        /etc/runlevels/sysinit/mdev \
+        /etc/runlevels/sysinit/hwdrivers \
+        /etc/runlevels/default/networking \
+        /etc/runlevels/default/c-os-network-status \
+        /etc/init.d/c-os-network-status \
+        /etc/sway/c-os-installer.conf
+    for service in udev udev-trigger udev-settle; do
+        ln -snf "/etc/init.d/$service" "/etc/runlevels/sysinit/$service"
+    done
+    for service in dbus udev-postmount networkmanager seatd greetd; do
+        # Ensure each installed-system service is enabled in the persisted overlay.
+        ln -snf "/etc/init.d/$service" "/etc/runlevels/default/$service"
+    done
+
+    cat > /etc/doas.conf <<'EOF'
+permit nopass :wheel cmd /sbin/reboot
+permit nopass :wheel cmd /sbin/poweroff
+permit nopass :wheel cmd /usr/bin/nmtui
+permit nopass :wheel cmd /usr/local/sbin/c-os-update
+permit persist :wheel
+EOF
+    chmod 0600 /etc/doas.conf
+
+    # The installed desktop starts Sway with the vendored LDE shell and its
+    # generated layer-shell protocol; live-only installer tools stay on the ISO.
+    rm -f \
+        /usr/local/lib/c-os-packages.sh \
+        /usr/local/bin/c-os-launcher \
+        /usr/local/bin/c-os-app-center \
+        /usr/local/bin/c-os-installer \
+        /usr/local/sbin/c-os-install-root \
+        /usr/local/sbin/c-os-live-session \
+        /usr/share/applications/c-os-launcher.desktop \
+        /usr/share/applications/c-os-app-center.desktop \
+        /usr/share/applications/c-os-installer.desktop
+
+    wayland_protocol_dir=$(python3 -c \
+        'import pywayland.protocol; from pathlib import Path; print(Path(pywayland.protocol.__file__).parent)')
+    layer_protocol_dir=$wayland_protocol_dir/wlr_layer_shell_unstable_v1
+    xdg_shell_protocol_dir=$wayland_protocol_dir/xdg_shell
+    [ -d "$layer_protocol_dir" ] || \
+        fail "the generated wlroots layer-shell protocol is missing"
+    [ -d "$xdg_shell_protocol_dir" ] || \
+        fail "the generated stable xdg-shell protocol is missing"
+
+    include_lbu_files \
+        /etc/apk/world \
+        /etc/apk/repositories \
+        /etc/apk/keys/alpine-packaging-rsa.pub \
+        /etc/doas.conf \
+        /etc/default/grub \
+        /etc/hostname \
+        /etc/hosts \
+        /etc/NetworkManager/NetworkManager.conf \
+        /etc/NetworkManager/system-connections/zenos-wired.nmconnection \
+        /etc/issue \
+        /etc/issue.net \
+        /etc/os-release \
+        /etc/inittab \
+        /etc/greetd/config.toml \
+        /etc/init.d/c-os-home \
+        "$home_setup_link" \
+        /etc/runlevels/sysinit/udev \
+        /etc/runlevels/sysinit/udev-trigger \
+        /etc/runlevels/sysinit/udev-settle \
+        /etc/runlevels/default/dbus \
+        /etc/runlevels/default/udev-postmount \
+        /etc/runlevels/default/networkmanager \
+        /etc/runlevels/default/seatd \
+        /etc/runlevels/default/greetd \
+        /usr/share/applications/zenos-network.desktop \
+        /usr/bin/lde-shell \
+        /usr/bin/lde-preview \
+        /usr/bin/lde-settings \
+        /usr/bin/lde-timezone \
+        /usr/local/bin/c-os-lde-session \
+        /usr/local/sbin/c-os-user-session \
+        /usr/local/sbin/c-os-sway-session \
+        /usr/local/sbin/c-os-update \
+        /usr/share/zenos/version \
+        /etc/xdg/xdg-desktop-portal/sway-portals.conf
+    include_lbu_tree /usr/lib/lde
+    include_lbu_tree /usr/share/zenos/update-defaults
+    include_lbu_tree /usr/share/zenos/glibc-apk
+    include_lbu_tree "$layer_protocol_dir"
+    include_lbu_tree "$xdg_shell_protocol_dir"
+    include_lbu_files /etc/sway/config /etc/sway/lde-shortcuts.conf
+}
+
+defer_glibc_for_setup_disk_overlay() {
+    world_file=${1:-/etc/apk/world}
+    repositories_file=${2:-/etc/apk/repositories}
+    world_stage=$BACKUP_DIR/setup-disk-world
+    repositories_stage=$BACKUP_DIR/setup-disk-repositories
+
+    awk -v package_list="$C_OS_GLIBC_PACKAGES" '
+        BEGIN { package_count = split(package_list, packages, /[[:space:]]+/) }
+        {
+            for (i = 1; i <= package_count; i++) {
+                package = packages[i]
+                if ($0 == package ||
+                    (substr($0, 1, length(package)) == package &&
+                     substr($0, length(package) + 1, 1) ~ /[=<>~@]/))
+                    next
+            }
+            print
+        }
+    ' "$world_file" > "$world_stage" || \
+        fail "could not prepare the installed package list for setup-disk"
+    cat "$world_stage" > "$world_file" || \
+        fail "could not defer pinned glibc packages until the base system is installed"
+
+    awk '$0 != "file:///usr/share/zenos/glibc-apk"' "$repositories_file" \
+        > "$repositories_stage" || \
+        fail "could not prepare Alpine repositories for setup-disk"
+    cat "$repositories_stage" > "$repositories_file" || \
+        fail "could not defer the pinned glibc repository until its APK files are installed"
+}
+
+# Alpine setup-disk rewrites /etc/default/grub and hard-codes the EFI vendor
+# directory; patch a temporary copy for ZenOS branding and glibc installation.
+prepare_zenos_setup_disk() {
+    setup_disk_source=$(command -v setup-disk 2>/dev/null) || \
+        fail "Alpine setup-disk is unavailable"
+    [ -r "$setup_disk_source" ] || \
+        fail "Alpine setup-disk cannot be read for ZenOS branding"
+    grep -Fq 'bootloader-id=alpine' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected GRUB EFI loader ID"
+    grep -Fq 'EFI/alpine' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected EFI loader path"
+    grep -Fq 'GRUB_DISABLE_RECOVERY=true' "$setup_disk_source" || \
+        fail "Alpine setup-disk does not contain the expected GRUB configuration template"
+
+    ZENOS_SETUP_DISK=$BACKUP_DIR/setup-disk-zenos
+    sed \
+        -e 's/--bootloader-id=alpine/--bootloader-id=ZenOS/g' \
+        -e 's@EFI/alpine@EFI/ZenOS@g' \
+        -e 's/menu title Alpine Linux/menu title ZenOS Linux/g' \
+        -e 's@/Alpine Linux (@/ZenOS Linux (@g' \
+        -e '/GRUB_DISABLE_RECOVERY=true/a\
+GRUB_DISTRIBUTOR="ZenOS"' \
+        "$setup_disk_source" > "$ZENOS_SETUP_DISK" || \
+        fail "could not prepare Alpine setup-disk for ZenOS branding"
+
+    # setup-disk performs APK transactions against the live root before and while
+    # bootstrapping the target. Keep glibc out of that world and remove its local
+    # repository from the overlay; install the pinned APK files only in the disk
+    # root after Alpine has initialized its package database.
+    export C_OS_GLIBC_PACKAGES
+    python3 - "$ZENOS_SETUP_DISK" <<'PY'
+from pathlib import Path
+import sys
+
+script = Path(sys.argv[1])
+text = script.read_text()
+world_marker = 'local pkgs="$(grep -h -v -w sfdisk'
+if text.count(world_marker) != 1:
+    raise SystemExit("expected one setup-disk package-world assembly point")
+world_filter = """
+    # Defer pinned third-party glibc packages until the base root exists.
+    for glibc_package in $C_OS_GLIBC_PACKAGES; do
+        for world_file in "$mnt/etc/apk/world" "$mnt/var/lib/apk/world"; do
+            [ -f "$world_file" ] || continue
+            awk -v package="$glibc_package" '
+                $0 == package { next }
+                substr($0, 1, length(package)) == package &&
+                    substr($0, length(package) + 1, 1) ~ /[=<>~@]/ { next }
+                { print }
+            ' "$world_file" > "$world_file.zenos"
+            mv "$world_file.zenos" "$world_file"
+        done
+    done
+
+"""
+text = text.replace(world_marker, world_filter + world_marker, 1)
+
+install_marker = "return $ret\n}\n\nunmount_partitions"
+if text.count(install_marker) != 1:
+    raise SystemExit("expected one setup-disk mounted-root install completion point")
+install_hook = """
+    if [ "$ret" -eq 0 ]; then
+        local glibc_apks=
+        local glibc_package glibc_apk candidate
+        for glibc_package in $C_OS_GLIBC_PACKAGES; do
+            glibc_apk=
+            for candidate in "$mnt"/usr/share/zenos/glibc-apk/x86_64/"$glibc_package"-2.44-r*.apk; do
+                [ -s "$candidate" ] || continue
+                glibc_apk=$candidate
+                break
+            done
+            if [ -z "$glibc_apk" ]; then
+                echo "Pinned glibc APK is missing for $glibc_package" >&2
+                return 1
+            fi
+            glibc_apks="$glibc_apks $glibc_apk"
+        done
+        # Intentional word splitting: these are fixed package IDs and archive paths.
+        init_chroot_mounts "$mnt" || return 1
+        if ! apk add --root "$mnt" --no-progress $repoflags $glibc_apks; then
+            cleanup_chroot_mounts "$mnt"
+            return 1
+        fi
+        cleanup_chroot_mounts "$mnt" || return 1
+        if [ ! -f "$mnt/etc/apk/repositories" ]; then
+            echo "Installed APK repository configuration is missing" >&2
+            return 1
+        fi
+        if ! grep -Fqx 'file:///usr/share/zenos/glibc-apk' "$mnt/etc/apk/repositories"; then
+            echo 'file:///usr/share/zenos/glibc-apk' >> "$mnt/etc/apk/repositories" || return 1
+        fi
+        for glibc_package in $C_OS_GLIBC_PACKAGES; do
+            awk -v package="$glibc_package" '
+                $0 == package { next }
+                substr($0, 1, length(package)) == package &&
+                    substr($0, length(package) + 1, 1) ~ /[=<>~@]/ { next }
+                { print }
+            ' "$mnt/etc/apk/world" > "$mnt/etc/apk/world.zenos" || return 1
+            echo "$glibc_package" >> "$mnt/etc/apk/world.zenos"
+            mv "$mnt/etc/apk/world.zenos" "$mnt/etc/apk/world" || return 1
+        done
+    fi
+"""
+text = text.replace(install_marker, install_hook + install_marker, 1)
+script.write_text(text)
+PY
+    grep -Fq 'Defer pinned third-party glibc packages' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'apk add --root "$mnt" --no-progress $repoflags $glibc_apks' "$ZENOS_SETUP_DISK" || \
+        fail "could not prepare setup-disk to install the pinned glibc APK files"
+    sh -n "$ZENOS_SETUP_DISK" || \
+        fail "the ZenOS setup-disk helper has invalid shell syntax"
+
+    grep -Fq 'bootloader-id=ZenOS' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'EFI/ZenOS' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'GRUB_DISTRIBUTOR="ZenOS"' "$ZENOS_SETUP_DISK" && \
+        grep -Fq 'menu title ZenOS Linux' "$ZENOS_SETUP_DISK" || \
+        fail "Alpine setup-disk did not accept all ZenOS bootloader branding changes"
+    if grep -Fq 'EFI/alpine' "$ZENOS_SETUP_DISK" || \
+        grep -Fq 'bootloader-id=alpine' "$ZENOS_SETUP_DISK"; then
+        fail "Alpine setup-disk still contains an unbranded EFI loader path"
+    fi
+}
+
+install_system() {
+    config_file=$1
+    read_install_config "$config_file"
+    preflight
+    [ ! -e "$SUCCESS_MARKER" ] || rm -f "$SUCCESS_MARKER"
+
+    backup_live_state
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+
+    prepare_zenos_setup_disk
+    message "Preparing the LDE desktop, login service, networking, and first user account..."
+    prepare_installed_system
+    defer_glibc_for_setup_disk_overlay
+    message "Installing Alpine Linux and LDE on $install_disk. The selected disk will be erased."
+
+    set +e
+    ERASE_DISKS="$install_disk" /bin/sh "$ZENOS_SETUP_DISK" -m sys -k lts "$install_disk"
+    install_status=$?
+    set -e
+    restore_live_state
+
+    if [ "$install_status" -ne 0 ]; then
+        fail "disk installation failed (setup-disk exit code $install_status)"
+    fi
+
+    printf '%s\n' installed > "$SUCCESS_MARKER"
+    chmod 0600 "$SUCCESS_MARKER"
+    message "ZenOS installation completed. Reboot when ready."
+}
+
+hash_efi_microsoft_tree() {
+    windows_tree=$DUALBOOT_ESP_MOUNT/EFI/Microsoft
+    [ -d "$windows_tree" ] || return 1
+    find "$windows_tree" -type f -exec sha256sum '{}' \; 2>/dev/null | \
+        sort | sha256sum | awk '{print $1}'
+}
+
+snapshot_esp_integrity() {
+    mount -t vfat -o ro,nosuid,nodev,noexec \
+        "$install_esp_partition" "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not mount the Windows EFI System Partition read-only"
+    windows_loader=$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi
+    [ -s "$windows_loader" ] || \
+        fail "Windows Boot Manager was not found on the selected EFI partition"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/ZenOS" ] || \
+        fail "EFI/ZenOS already exists; refusing to overwrite files on the EFI partition"
+    DUALBOOT_WINDOWS_HASH=$(hash_efi_microsoft_tree) || \
+        fail "could not verify Windows EFI files"
+    fallback_file=$DUALBOOT_ESP_MOUNT/EFI/BOOT/BOOTX64.EFI
+    DUALBOOT_FALLBACK_PRESENT=0
+    if [ -f "$fallback_file" ]; then
+        DUALBOOT_FALLBACK_PRESENT=1
+        DUALBOOT_FALLBACK_HASH=$(sha256sum "$fallback_file" | awk '{print $1}')
+        DUALBOOT_FALLBACK_BACKUP=$BACKUP_DIR/efi-fallback.original
+        cp -p "$fallback_file" "$DUALBOOT_FALLBACK_BACKUP" || \
+            fail "could not preserve the existing EFI fallback loader"
+    else
+        DUALBOOT_FALLBACK_HASH=
+        DUALBOOT_FALLBACK_BACKUP=
+    fi
+    umount "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not unmount the EFI partition after its read-only check"
+}
+
+verify_esp_integrity() {
+    windows_hash_after=$(hash_efi_microsoft_tree) || \
+        fail "Windows EFI files disappeared during installation"
+    [ "$windows_hash_after" = "$DUALBOOT_WINDOWS_HASH" ] || \
+        fail "Windows EFI files changed unexpectedly; check the EFI partition before rebooting"
+
+    fallback_file=$DUALBOOT_ESP_MOUNT/EFI/BOOT/BOOTX64.EFI
+    if [ "$DUALBOOT_FALLBACK_PRESENT" -eq 1 ]; then
+        fallback_hash_after=$(sha256sum "$fallback_file" 2>/dev/null | awk '{print $1}')
+        if [ ! -f "$fallback_file" ] || [ "$fallback_hash_after" != "$DUALBOOT_FALLBACK_HASH" ]; then
+            cp -p "$DUALBOOT_FALLBACK_BACKUP" "$fallback_file" || \
+                fail "the EFI fallback loader changed and could not be restored"
+            sync
+            fail "the EFI fallback loader was restored after an unexpected change; do not reboot until the EFI partition is checked"
+        fi
+    elif [ -e "$fallback_file" ]; then
+        if cmp -s "$fallback_file" "$DUALBOOT_ESP_MOUNT/EFI/ZenOS/grubx64.efi"; then
+            rm -f "$fallback_file" || \
+                fail "could not remove an unexpected ZenOS EFI fallback copy"
+            sync
+        fi
+        fail "an EFI fallback loader appeared unexpectedly; do not reboot until the EFI partition is checked"
+    fi
+}
+
+install_dualboot_system() {
+    config_file=$1
+    read_install_config "$config_file" dualboot
+    preflight dualboot
+    [ ! -e "$SUCCESS_MARKER" ] || rm -f "$SUCCESS_MARKER"
+
+    backup_live_state
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+
+    message "Checking UEFI boot variables and installing the tools for the confirmed dual-boot plan..."
+    # Intentional word splitting: these are fixed package IDs from the manifest.
+    # shellcheck disable=SC2086
+    apk add --no-progress sfdisk e2fsprogs dosfstools grub-efi $C_OS_DUALBOOT_PACKAGES || \
+        fail "could not install the UEFI dual-boot tools"
+    prepare_zenos_setup_disk
+    ensure_efi_variables_mounted
+    nvram_before=$(efibootmgr -v 2>&1) || \
+        fail "UEFI boot variables are unavailable; no partition has been formatted"
+    case "$nvram_before" in
+        *"ZenOS"*) fail "a ZenOS UEFI boot entry already exists; remove it or choose another installation target" ;;
+    esac
+    windows_nvram_before=$(printf '%s\n' "$nvram_before" | grep -i 'Windows Boot Manager' || true)
+
+    validate_dualboot_targets "$install_root_partition" "$install_esp_partition"
+    partition_table_before=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not read the existing partition table; no partition has been formatted"
+    [ -n "$partition_table_before" ] || \
+        fail "the selected disk has no readable partition table; no partition has been formatted"
+
+    DUALBOOT_ROOT_MOUNT=$(mktemp -d /run/c-os-dualboot-root.XXXXXX) || \
+        fail "could not prepare a temporary root mount point"
+    DUALBOOT_ESP_MOUNT=$(mktemp -d /run/c-os-dualboot-esp.XXXXXX) || \
+        fail "could not prepare a temporary EFI mount point"
+    snapshot_esp_integrity
+
+    message "Preparing the LDE desktop and account before formatting the selected Linux partition..."
+    prepare_installed_system
+    defer_glibc_for_setup_disk_overlay
+    message "Formatting only $install_root_partition as ext4. The ESP and other partitions will not be formatted."
+    mkfs.ext4 -F -L ZENOS_ROOT "$install_root_partition" || \
+        fail "could not format the selected Linux partition"
+    mount -t ext4 "$install_root_partition" "$DUALBOOT_ROOT_MOUNT" || \
+        fail "could not mount the newly formatted Linux partition"
+
+    message "Installing Alpine Linux and LDE into the selected root partition without changing the partition table..."
+    set +e
+    /bin/sh "$ZENOS_SETUP_DISK" -m sys -B none -k lts "$DUALBOOT_ROOT_MOUNT"
+    install_status=$?
+    set -e
+    [ "$install_status" -eq 0 ] || \
+        fail "partition installation failed (setup-disk exit code $install_status)"
+
+    partition_table_after=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not verify the partition table after installation"
+    [ "$partition_table_after" = "$partition_table_before" ] || \
+        fail "the partition table changed unexpectedly; inspect the disk before rebooting"
+
+    root_metadata=$(blkid -p "$install_root_partition" 2>/dev/null || true)
+    esp_metadata=$(blkid -p "$install_esp_partition" 2>/dev/null || true)
+    root_uuid=$(printf '%s\n' "$root_metadata" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+    esp_uuid=$(printf '%s\n' "$esp_metadata" | sed -n 's/.*UUID="\([^"]*\)".*/\1/p')
+    case "$root_uuid:$esp_uuid" in
+        *[!A-Za-z0-9:-]*|:*|*:) \
+            fail "could not read valid filesystem UUIDs (root='$root_uuid', EFI='$esp_uuid')" ;;
+    esac
+    [ -s "$DUALBOOT_ROOT_MOUNT/boot/vmlinuz-lts" ] && \
+        [ -s "$DUALBOOT_ROOT_MOUNT/boot/initramfs-lts" ] || \
+        fail "the installed Linux kernel or initramfs is missing"
+
+    mount -t vfat -o rw,nosuid,nodev,noexec \
+        "$install_esp_partition" "$DUALBOOT_ESP_MOUNT" || \
+        fail "could not mount the selected EFI partition for adding ZenOS files"
+    [ -s "$DUALBOOT_ESP_MOUNT/EFI/Microsoft/Boot/bootmgfw.efi" ] || \
+        fail "Windows Boot Manager disappeared before ZenOS was installed"
+    [ ! -e "$DUALBOOT_ESP_MOUNT/EFI/ZenOS" ] || \
+        fail "EFI/ZenOS appeared unexpectedly; refusing to overwrite EFI files"
+
+    mkdir -p "$DUALBOOT_ROOT_MOUNT/boot/efi" "$DUALBOOT_ROOT_MOUNT/etc/grub.d" \
+        "$DUALBOOT_ROOT_MOUNT/etc/default" "$DUALBOOT_ROOT_MOUNT/boot/grub"
+    if awk '$2 == "/boot/efi" { found = 1 }
+        END { exit found ? 0 : 1 }' "$DUALBOOT_ROOT_MOUNT/etc/fstab"; then
+        fail "the new root filesystem already contains an unexpected /boot/efi mount entry"
+    fi
+    printf 'UUID=%s\t/boot/efi\tvfat\tdefaults,nofail,umask=0077\t0 2\n' \
+        "$esp_uuid" >> "$DUALBOOT_ROOT_MOUNT/etc/fstab"
+
+    cat > "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows" <<EOF
+#!/bin/sh
+cat <<'ZENOS_WINDOWS_MENU'
+menuentry 'Windows Boot Manager' --class windows {
+    insmod part_gpt
+    insmod fat
+    insmod search_fs_uuid
+    search --no-floppy --fs-uuid --set=root $esp_uuid
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+ZENOS_WINDOWS_MENU
+EOF
+    chmod 0755 "$DUALBOOT_ROOT_MOUNT/etc/grub.d/41_c-os-windows"
+    grub_modules=sd-mod,usb-storage,ext4
+    case "$install_root_partition" in
+        /dev/nvme*) grub_modules="$grub_modules,nvme" ;;
+        /dev/mmc*) grub_modules="$grub_modules,mmc" ;;
+        /dev/cciss/*) grub_modules="$grub_modules,raid" ;;
+    esac
+    cat > "$DUALBOOT_ROOT_MOUNT/etc/default/grub" <<EOF
+GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="ZenOS"
+GRUB_DISABLE_SUBMENU=y
+GRUB_DISABLE_RECOVERY=true
+GRUB_CMDLINE_LINUX_DEFAULT="modules=$grub_modules quiet rootfstype=ext4"
+GRUB_DISABLE_OS_PROBER=true
+EOF
+
+    DUALBOOT_DEV_BIND=$DUALBOOT_ROOT_MOUNT/dev
+    DUALBOOT_PROC_BIND=$DUALBOOT_ROOT_MOUNT/proc
+    DUALBOOT_SYS_BIND=$DUALBOOT_ROOT_MOUNT/sys
+    mkdir -p "$DUALBOOT_DEV_BIND" "$DUALBOOT_PROC_BIND" "$DUALBOOT_SYS_BIND"
+    mount --bind /dev "$DUALBOOT_DEV_BIND" || fail "could not prepare /dev for the GRUB configuration"
+    mount --bind /proc "$DUALBOOT_PROC_BIND" || fail "could not prepare /proc for the GRUB configuration"
+    mount --bind /sys "$DUALBOOT_SYS_BIND" || fail "could not prepare /sys for the GRUB configuration"
+    chroot "$DUALBOOT_ROOT_MOUNT" /usr/sbin/grub-mkconfig -o /boot/grub/grub.cfg || \
+        fail "could not generate the ZenOS and Windows GRUB menu"
+    grep -Fq 'vmlinuz-lts' "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
+        fail "the generated GRUB menu does not contain the ZenOS Linux kernel"
+    grep -Fq 'chainloader /EFI/Microsoft/Boot/bootmgfw.efi' \
+        "$DUALBOOT_ROOT_MOUNT/boot/grub/grub.cfg" || \
+        fail "the generated GRUB menu does not contain the Windows Boot Manager entry"
+    umount "$DUALBOOT_SYS_BIND" || fail "could not unmount the target /sys bind mount"
+    DUALBOOT_SYS_BIND=
+    umount "$DUALBOOT_PROC_BIND" || fail "could not unmount the target /proc bind mount"
+    DUALBOOT_PROC_BIND=
+    umount "$DUALBOOT_DEV_BIND" || fail "could not unmount the target /dev bind mount"
+    DUALBOOT_DEV_BIND=
+
+    grub-install --target=x86_64-efi \
+        --efi-directory="$DUALBOOT_ESP_MOUNT" \
+        --boot-directory="$DUALBOOT_ROOT_MOUNT/boot" \
+        --bootloader-id=ZenOS --no-nvram || \
+        fail "could not install the ZenOS UEFI loader"
+    [ -s "$DUALBOOT_ESP_MOUNT/EFI/ZenOS/grubx64.efi" ] || \
+        fail "the ZenOS EFI loader was not written to EFI/ZenOS"
+    verify_esp_integrity
+
+    partition_table_after=$(sfdisk --dump "$install_disk" 2>/dev/null) || \
+        fail "could not recheck the partition table before registering ZenOS"
+    [ "$partition_table_after" = "$partition_table_before" ] || \
+        fail "the partition table changed unexpectedly; inspect the disk before rebooting"
+    sync
+    umount "$DUALBOOT_ESP_MOUNT" || fail "could not unmount the EFI partition cleanly"
+    umount "$DUALBOOT_ROOT_MOUNT" || fail "could not unmount the installed Linux partition cleanly"
+
+    esp_partition_number=$(cat "/sys/class/block/${install_esp_partition#/dev/}/partition" 2>/dev/null || true)
+    case "$esp_partition_number" in ''|*[!0-9]*) fail "could not determine the EFI partition number" ;; esac
+    efibootmgr -c -d "$install_disk" -p "$esp_partition_number" \
+        -L ZenOS -l '\EFI\ZenOS\grubx64.efi' || \
+        fail "ZenOS was installed, but the UEFI firmware refused to add its boot entry. Windows files were preserved."
+    nvram_after=$(efibootmgr -v 2>&1) || \
+        fail "could not verify the new UEFI boot entry"
+    printf '%s\n' "$nvram_after" | grep -Fq '\EFI\ZenOS\grubx64.efi' || \
+        fail "the UEFI ZenOS boot entry was not found after registration"
+    if [ -n "$windows_nvram_before" ]; then
+        while IFS= read -r windows_entry; do
+            [ -z "$windows_entry" ] && continue
+            printf '%s\n' "$nvram_after" | grep -Fqx "$windows_entry" || \
+                fail "a pre-existing Windows UEFI entry is missing; inspect firmware boot options before rebooting"
+        done <<EOF
+$windows_nvram_before
+EOF
+    fi
+
+    cleanup_dualboot_mounts
+    restore_live_state
+    printf '%s\n' installed > "$SUCCESS_MARKER"
+    chmod 0600 "$SUCCESS_MARKER"
+    message "ZenOS dual-boot installation completed. Windows Boot Manager remains available from the GRUB menu."
+}
+
+reboot_after_install() {
+    require_root
+    [ -f "$SUCCESS_MARKER" ] || fail "no successful ZenOS installation is waiting to reboot"
+    rm -f "$SUCCESS_MARKER"
+    sync
+    reboot
+}
+
+main() {
+    require_root
+    case "${1:-}" in
+        --preflight)
+            [ "$#" -eq 1 ] || fail "unexpected preflight arguments"
+            preflight
+            ;;
+        --preflight-dualboot)
+            [ "$#" -eq 1 ] || fail "unexpected dual-boot preflight arguments"
+            preflight dualboot
+            ;;
+        --list-dualboot-root-partitions)
+            [ "$#" -eq 1 ] || fail "unexpected partition-list arguments"
+            require_root
+            list_dualboot_root_partitions
+            ;;
+        --list-dualboot-esps)
+            [ "$#" -eq 2 ] || fail "expected one Linux root partition"
+            require_root
+            list_dualboot_esps "$2"
+            ;;
+        --report-live-status)
+            [ "$#" -ge 2 ] || fail "expected a live status code"
+            shift
+            report_live_status "$@"
+            ;;
+        --configure-network)
+            [ "$#" -eq 1 ] || fail "unexpected network configuration arguments"
+            configure_live_network
+            ;;
+        --setup-alpine)
+            [ "$#" -eq 1 ] || fail "unexpected Alpine setup arguments"
+            run_advanced_setup
+            ;;
+        --install)
+            [ "$#" -eq 2 ] || fail "expected one temporary installer settings file"
+            install_system "$2"
+            ;;
+        --install-dualboot)
+            [ "$#" -eq 2 ] || fail "expected one temporary dual-boot settings file"
+            install_dualboot_system "$2"
+            ;;
+        --reboot)
+            [ "$#" -eq 1 ] || fail "unexpected reboot arguments"
+            reboot_after_install
+            ;;
+        *)
+            fail "use --preflight, --preflight-dualboot, --list-dualboot-root-partitions, --list-dualboot-esps PARTITION, --report-live-status CODE [DETAIL], --configure-network, --setup-alpine, --install FILE, --install-dualboot FILE, or --reboot"
+            ;;
+    esac
+}
+
+main "$@"

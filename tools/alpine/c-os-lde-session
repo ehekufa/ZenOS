@@ -1,0 +1,75 @@
+#!/bin/sh
+# Start the real LDE shell; in the live ISO, report a readiness marker for CI.
+set -u
+
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+ROOT_HELPER=/usr/local/sbin/c-os-install-root
+
+report_live_status() {
+    doas "$ROOT_HELPER" --report-live-status "$@" >/dev/null 2>&1 || true
+}
+
+show_live_error() {
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --no-markup --title="LDE — ZenOS" --width=620 \
+            --text="$1" 2>/dev/null || true
+    fi
+}
+
+if [ "${C_OS_LIVE_SESSION:-0}" != 1 ]; then
+    exec lde-shell "$@"
+fi
+
+if [ ! -x "$ROOT_HELPER" ]; then
+    show_live_error "Не найден системный компонент ZenOS. Перезагрузитесь с актуального ISO."
+    exit 1
+fi
+
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+socket_path=$runtime_dir/lde-control.sock
+# This script runs as the unprivileged live user, so keep diagnostics beside
+# the control socket instead of writing to root-owned /run.
+LDE_LOG=$runtime_dir/c-os-lde-session.log
+report_live_status C_OS_LDE_SESSION_STARTED
+: > "$LDE_LOG"
+lde-shell "$@" > "$LDE_LOG" 2>&1 &
+lde_pid=$!
+attempts=0
+
+while [ "$attempts" -lt 60 ]; do
+    if [ -S "$socket_path" ]; then
+        report_live_status C_OS_LDE_SESSION_READY
+        wait "$lde_pid"
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            details=$(tail -n 12 "$LDE_LOG" 2>/dev/null | tr '\r\n' ' ' | \
+                tr -cd '[:print:]' | cut -c 1-900)
+            log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
+            report_live_status C_OS_GRAPHICS_ERROR=LDE_runtime_exit \
+                "exit=$status LOG_B64=${log_b64:-}"
+            show_live_error "Оболочка LDE завершилась с ошибкой.\n\n${details:-Проверьте системный журнал.}"
+            [ ! -x /usr/local/bin/c-os-installer ] || \
+                /usr/local/bin/c-os-installer
+        fi
+        exit "$status"
+    fi
+    if ! kill -0 "$lde_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.5
+    attempts=$((attempts + 1))
+done
+
+kill "$lde_pid" 2>/dev/null || true
+wait "$lde_pid" 2>/dev/null
+status=$?
+details=$(tail -n 12 "$LDE_LOG" 2>/dev/null | tr '\r\n' ' ' | \
+    tr -cd '[:print:]' | cut -c 1-900)
+log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
+report_live_status C_OS_GRAPHICS_ERROR=LDE_session_not_ready \
+    "exit=$status LOG_B64=${log_b64:-}"
+show_live_error "Не удалось запустить графическую оболочку LDE.\n\n${details:-Проверьте системный журнал.}"
+[ ! -x /usr/local/bin/c-os-installer ] || /usr/local/bin/c-os-installer
+exit 1

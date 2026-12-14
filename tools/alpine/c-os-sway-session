@@ -1,0 +1,59 @@
+#!/bin/sh
+# Run user audio services and the LDE Sway session inside one D-Bus session.
+set -u
+
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+if [ ! -d "$runtime_dir" ]; then
+    printf '%s\n' "ZenOS desktop: XDG_RUNTIME_DIR is missing; check pam-rundir." >&2
+    exit 1
+fi
+
+DAEMON_PIDS=
+last_daemon_pid=
+start_daemon() {
+    daemon=$1
+    last_daemon_pid=
+    if ! command -v "$daemon" >/dev/null 2>&1; then
+        return 0
+    fi
+    log_file=$runtime_dir/c-os-$daemon.log
+    : > "$log_file" 2>/dev/null || true
+    "$daemon" > "$log_file" 2>&1 &
+    last_daemon_pid=$!
+    DAEMON_PIDS="$DAEMON_PIDS $last_daemon_pid"
+}
+
+stop_daemons() {
+    for pid in $DAEMON_PIDS; do
+        kill "$pid" 2>/dev/null || true
+    done
+    for pid in $DAEMON_PIDS; do
+        wait "$pid" 2>/dev/null || true
+    done
+}
+trap stop_daemons EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# PipeWire creates the user socket; give it a short head start before the
+# session manager and PulseAudio compatibility server connect to it.
+start_daemon pipewire
+pipewire_pid=$last_daemon_pid
+if [ -n "$pipewire_pid" ]; then
+    attempts=0
+    while [ "$attempts" -lt 20 ] && [ ! -S "$runtime_dir/pipewire-0" ]; do
+        kill -0 "$pipewire_pid" 2>/dev/null || break
+        sleep 0.1
+        attempts=$((attempts + 1))
+    done
+fi
+start_daemon wireplumber
+start_daemon pipewire-pulse
+
+sway --config /etc/sway/config
+status=$?
+exit "$status"

@@ -1,0 +1,48 @@
+# APKBUILD для LDE — Light Desktop Environment (ZenOS).
+# Собирается из архива `make dist`. Образ ZenOS и его сборка этим файлом
+# не меняются: это отдельный пакет, который можно поставить в live-среду.
+pkgname=lde
+pkgver=1.0.0
+pkgrel=0
+pkgdesc="LDE — лёгкая оболочка рабочего стола для ZenOS (панель, меню, настройки)"
+url="https://github.com/ehekufa/LDE"
+arch="noarch"
+license="MIT"
+depends="python3 py3-pillow ttf-dejavu"
+# Композитор и IPC-клиент уже есть в live-среде ZenOS; в зависимостях
+# указываем явно, чтобы пакет не «сломался» на голом Alpine.
+depends="$depends sway"
+makedepends=""
+install="$pkgname.post-install"
+subpackages=""
+source="lde-$pkgver.tar.gz"
+
+build() {
+    # Оболочка на чистом Python: собирать нечего, только проверить синтаксис.
+    python3 -m py_compile \
+        lde/*.py lde/render/*.py lde/shell/*.py lde/system/*.py lde/backends/*.py
+    sh -n bin/lde-shell bin/lde-preview bin/lde-settings bin/lde-timezone install.sh
+}
+
+check() {
+    # Тесты запускаются отдельно (`make test`), в APKBUILD — только
+    # проверка целостности интерфейса: она быстрая и не требует дисплея.
+    PYTHONPATH="$builddir/lde-$pkgver" \
+        python3 tools/check_interface.py
+}
+
+package() {
+    PREFIX=/usr DESTDIR="$pkgdir" ./install.sh --with-desktop-entry
+    install -Dm0644 "$srcdir/lde-session.desktop" \
+        "$pkgdir/usr/share/applications/lde-session.desktop"
+    install -Dm0644 "$srcdir/lde-shell.desktop" \
+        "$pkgdir/usr/share/applications/lde-preview.desktop"
+    # Документация
+    install -d "$pkgdir/usr/share/doc/$pkgname"
+    install -m0644 docs/lde.md docs/architecture.md docs/size-report.md \
+        "$pkgdir/usr/share/doc/$pkgname/" 2>/dev/null || true
+}
+
+sha512sums="
+SKIP
+"

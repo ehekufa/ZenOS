@@ -1,0 +1,7 @@
+#!/bin/sh
+# Start the preinstalled LDE live session, then keep a recovery shell.
+PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+/usr/local/bin/c-os-launcher --live-desktop
+exec /bin/ash -l

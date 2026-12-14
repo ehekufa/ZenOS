@@ -1,0 +1,364 @@
+#!/bin/sh
+# Graphical front end for the ZenOS LDE disk installer.
+set -u
+
+TITLE="Установка ZenOS — LDE"
+ROOT_HELPER=/usr/local/sbin/c-os-install-root
+TMP_ROOT=${TMPDIR:-/tmp}
+newline='
+'
+UI_TMP=$(mktemp -d "$TMP_ROOT/c-os-installer-ui.XXXXXX") || exit 1
+CONFIG_FILE=
+
+cleanup() {
+    [ -z "$CONFIG_FILE" ] || rm -f "$CONFIG_FILE"
+    rm -rf "$UI_TMP"
+}
+trap cleanup EXIT HUP INT TERM
+
+show_error() {
+    zenity --error --no-markup --title="$TITLE" --width=520 --text="$1" 2>/dev/null || true
+}
+
+show_info() {
+    zenity --info --no-markup --title="$TITLE" --width=560 --text="$1" 2>/dev/null || true
+}
+
+run_with_progress() {
+    progress_text=$1
+    shift
+    log_file=$UI_TMP/operation.log
+    : > "$log_file"
+
+    "$@" > "$log_file" 2>&1 &
+    command_pid=$!
+    (
+        while kill -0 "$command_pid" 2>/dev/null; do
+            current_line=$(tail -n 1 "$log_file" 2>/dev/null | tr '\r' ' ' | cut -c 1-110)
+            if [ -n "$current_line" ]; then
+                printf '# %s\n' "$current_line"
+            fi
+            sleep 1
+        done
+        printf '100\n'
+    ) | zenity --progress --pulsate --no-cancel --auto-close \
+        --no-markup --title="$TITLE" --width=560 --text="$progress_text"
+
+    wait "$command_pid"
+    command_status=$?
+    if [ "$command_status" -ne 0 ]; then
+        details=$(tail -n 20 "$log_file" 2>/dev/null | tr '\r' '\n')
+        show_error "$progress_text не удалось выполнить.\n\nПоследние сообщения:\n$details"
+        return 1
+    fi
+    return 0
+}
+
+is_mounted_disk() {
+    disk=$1
+    awk -v dev="$disk" '
+        $1 == dev { mounted = 1 }
+        index($1, dev) == 1 {
+            suffix = substr($1, length(dev) + 1)
+            if (suffix ~ /^p?[0-9]+$/) mounted = 1
+        }
+        END { exit mounted ? 0 : 1 }
+    ' /proc/mounts
+}
+
+select_disk() {
+    set --
+    first=true
+    for sys_disk in /sys/block/*; do
+        [ -e "$sys_disk" ] || continue
+        name=${sys_disk##*/}
+        case "$name" in
+            loop*|ram*|sr*|fd*|zram*|dm-*|md*) continue ;;
+        esac
+        [ -e "$sys_disk/device" ] || continue
+        device=/dev/$name
+        [ -b "$device" ] || continue
+        is_mounted_disk "$device" && continue
+
+        sectors=$(cat "$sys_disk/size" 2>/dev/null || printf '0')
+        case "$sectors" in ''|*[!0-9]*) continue ;; esac
+        mib=$((sectors / 2048))
+        [ "$mib" -gt 0 ] || continue
+        if [ "$mib" -ge 1024 ]; then
+            size="$((mib / 1024)) GiB"
+        else
+            size="$mib MiB"
+        fi
+        model=$(cat "$sys_disk/device/model" 2>/dev/null | tr '\n|' '  ' || true)
+        [ -n "$model" ] || model="Виртуальный диск"
+
+        set -- "$@" "$first" "$device" "$size" "$model"
+        first=false
+    done
+
+    [ "$#" -gt 0 ] || {
+        show_error "Не найден доступный диск для установки. Подключите виртуальный диск и попробуйте снова."
+        return 1
+    }
+
+    selected_disk=$(zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=720 --height=420 \
+        --text="Выберите диск. Все данные на выбранном диске будут удалены." \
+        --column="Выбрать" --column="Устройство" --column="Размер" --column="Модель" \
+        --print-column=2 "$@") || return 1
+    [ -n "$selected_disk" ] || return 1
+    printf '%s\n' "$selected_disk"
+}
+
+select_install_mode() {
+    if [ ! -d /sys/firmware/efi ]; then
+        printf '%s\n' full-disk
+        return 0
+    fi
+
+    zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=760 --height=340 \
+        --text="Выберите способ установки. Полная установка удалит все разделы диска. Dual boot требует заранее подготовленного GPT Linux-раздела и EFI-раздела Windows." \
+        --column="Выбрать" --column="Режим" --column="Что будет сделано" \
+        --print-column=2 \
+        true full-disk "Полностью очистить отдельный диск" \
+        false dualboot "Установить рядом с Windows в выбранный Linux-раздел"
+}
+
+select_dualboot_root() {
+    partitions=$(doas "$ROOT_HELPER" --list-dualboot-root-partitions 2>/dev/null) || {
+        show_error "Не удалось прочитать таблицу разделов. Перезапустите установщик из live ISO в режиме UEFI."
+        return 1
+    }
+    [ -n "$partitions" ] || {
+        show_error "Не найден подходящий GPT Linux-раздел размером не менее 12 GiB. Подготовьте отдельный Linux-раздел; установщик не будет менять разметку."
+        return 1
+    }
+
+    set --
+    first=true
+    while IFS='|' read -r partition size disk model filesystem; do
+        [ -n "$partition" ] || continue
+        set -- "$@" "$first" "$partition" "$size" "$disk" "$model" "$filesystem"
+        first=false
+    done <<EOF
+$partitions
+EOF
+    [ "$#" -gt 0 ] || return 1
+
+    selected_partition=$(zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=900 --height=480 \
+        --text="Выберите только заранее выделенный Linux-раздел. Именно этот раздел будет отформатирован; таблица разделов не изменится." \
+        --column="Выбрать" --column="Linux-раздел" --column="Размер" \
+        --column="Диск" --column="Модель" --column="Файловая система" \
+        --print-column=2 "$@") || return 1
+    [ -n "$selected_partition" ] || return 1
+    printf '%s\n' "$selected_partition"
+}
+
+select_dualboot_esp() {
+    root_partition=$1
+    partitions=$(doas "$ROOT_HELPER" --list-dualboot-esps "$root_partition" 2>/dev/null) || {
+        show_error "Не удалось проверить EFI-разделы этого диска."
+        return 1
+    }
+    [ -n "$partitions" ] || {
+        show_error "На диске не найден незанятый EFI-раздел с EFI/Microsoft/Boot/bootmgfw.efi. Убедитесь, что Windows Boot Manager доступен на этой ESP."
+        return 1
+    }
+
+    set --
+    first=true
+    while IFS='|' read -r partition size disk model; do
+        [ -n "$partition" ] || continue
+        set -- "$@" "$first" "$partition" "$size" "$disk" "$model"
+        first=false
+    done <<EOF
+$partitions
+EOF
+    [ "$#" -gt 0 ] || return 1
+
+    selected_partition=$(zenity --list --radiolist --no-markup \
+        --title="$TITLE" --width=820 --height=420 \
+        --text="Выберите ESP на том же диске. Она будет подключена без форматирования; Windows-файлы и EFI/BOOT/BOOTX64.EFI сохраняются." \
+        --column="Выбрать" --column="EFI-раздел" --column="Размер" \
+        --column="Диск" --column="Модель" --print-column=2 "$@") || return 1
+    [ -n "$selected_partition" ] || return 1
+    printf '%s\n' "$selected_partition"
+}
+
+main() {
+    if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+        show_error "Графический сеанс не запущен. Сначала выберите в ZenOS Launcher пункт графической установки."
+        return 1
+    fi
+    if [ ! -x "$ROOT_HELPER" ]; then
+        show_error "Не найден системный компонент установщика. Перезагрузитесь с актуального ISO ZenOS."
+        return 1
+    fi
+
+    if ! zenity --question --no-markup --title="$TITLE" --width=600 \
+        --ok-label="Продолжить" --cancel-label="Закрыть" \
+        --text="Установщик подготовит Alpine Linux с оболочкой LDE, экраном входа greetd, NetworkManager и базовыми приложениями. Для установки нужен Интернет по Ethernet или Wi-Fi; системные пакеты будут загружены. Firefox и другие дополнительные программы можно поставить после установки.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить ZenOS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB."; then
+        return 0
+    fi
+
+    install_mode=$(select_install_mode) || return 0
+    case "$install_mode" in
+        full-disk)
+            if ! run_with_progress "Проверяем Интернет и доступность пакетов LDE" \
+                doas "$ROOT_HELPER" --preflight; then
+                return 1
+            fi
+            disk=$(select_disk) || return 0
+            ;;
+        dualboot)
+            if ! run_with_progress "Проверяем Интернет и пакеты для безопасной UEFI-установки" \
+                doas "$ROOT_HELPER" --preflight-dualboot; then
+                return 1
+            fi
+            root_partition=$(select_dualboot_root) || return 0
+            esp_partition=$(select_dualboot_esp "$root_partition") || return 0
+            ;;
+        *)
+            show_error "Выбран неизвестный режим установки."
+            return 1
+            ;;
+    esac
+
+    form_values=$(zenity --forms --no-markup --title="$TITLE" --width=560 \
+        --text="Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
+        --add-entry="Ваше имя" \
+        --add-entry="Логин (например, user)" \
+        --add-entry="Имя компьютера (например, zenos-pc)" \
+        --separator='|') || return 0
+
+    IFS='|' read -r full_name username hostname <<EOF
+$form_values
+EOF
+    hostname=$(printf '%s' "$hostname" | tr '[:upper:]' '[:lower:]')
+    case "$username" in
+        ''|[!a-z_]*|*[!a-z0-9_-]*)
+            show_error "Логин должен начинаться с латинской буквы или '_' и содержать только строчные буквы, цифры, '_' или '-'."
+            return 1
+            ;;
+    esac
+    [ "${#username}" -le 31 ] || {
+        show_error "Логин слишком длинный."
+        return 1
+    }
+    [ -n "$full_name" ] && [ -n "$hostname" ] || {
+        show_error "Заполните имя пользователя и имя компьютера."
+        return 1
+    }
+    case "$full_name" in *:*|*'|'*)
+        show_error "Имя не должно содержать символы ':' или '|'."
+        return 1
+        ;;
+    esac
+    case "$hostname" in
+        ''|-*|*-|*[!a-z0-9-]*)
+            show_error "Имя компьютера должно содержать строчные латинские буквы, цифры и дефисы внутри имени."
+            return 1
+            ;;
+    esac
+    [ "${#hostname}" -le 63 ] || {
+        show_error "Имя компьютера слишком длинное."
+        return 1
+    }
+
+    password=$(zenity --password --no-markup --title="$TITLE" \
+        --text="Придумайте пароль для учетной записи администратора.") || return 0
+    [ "${#password}" -ge 8 ] || {
+        show_error "Пароль должен содержать не менее 8 символов."
+        unset password
+        return 1
+    }
+    [ "${#password}" -le 128 ] || {
+        show_error "Пароль слишком длинный."
+        unset password
+        return 1
+    }
+    case "$password" in
+        *:*|*"$newline"*)
+            show_error "Пароль не должен содержать ':' или перенос строки."
+            unset password
+            return 1
+            ;;
+    esac
+    password_confirm=$(zenity --password --no-markup --title="$TITLE" \
+        --text="Введите пароль еще раз.") || {
+        unset password
+        return 0
+    }
+    [ "$password" = "$password_confirm" ] || {
+        show_error "Пароли не совпадают. Запустите мастер установки еще раз."
+        unset password password_confirm
+        return 1
+    }
+    unset password_confirm
+
+    if [ "$install_mode" = full-disk ]; then
+        if ! zenity --question --no-markup --title="$TITLE" --width=600 \
+            --ok-label="Начать установку" --cancel-label="Назад" \
+            --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета."; then
+            unset password
+            return 0
+        fi
+    else
+        if ! zenity --question --no-markup --title="$TITLE" --width=720 \
+            --ok-label="Отформатировать выбранный раздел" --cancel-label="Назад" \
+            --text="Проверьте план установки.\n\nБудет отформатирован только Linux-раздел $root_partition (ext4); все данные на нём будут удалены.\n\nБез изменений останутся таблица разделов, остальные разделы, EFI System Partition $esp_partition и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. ZenOS добавит собственный загрузчик только в EFI/ZenOS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись ZenOS в UEFI. В меню GRUB будет пункт Windows Boot Manager.\n\nESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного ZenOS необходимо отключить. Продолжить?"; then
+            unset password
+            return 0
+        fi
+    fi
+
+    CONFIG_FILE=$(mktemp "/run/c-os-installer-config.XXXXXX") || {
+        show_error "Не удалось подготовить временные настройки установки."
+        unset password
+        return 1
+    }
+    chmod 0600 "$CONFIG_FILE"
+    if [ "$install_mode" = full-disk ]; then
+        printf '%s\n' "$disk" "$username" "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
+    else
+        printf '%s\n' "$root_partition" "$esp_partition" "$username" \
+            "$full_name" "$hostname" "$password" > "$CONFIG_FILE"
+    fi
+    unset password
+
+    if [ "$install_mode" = full-disk ]; then
+        if ! run_with_progress "Устанавливаем Alpine Linux и LDE. Не выключайте компьютер." \
+            doas "$ROOT_HELPER" --install "$CONFIG_FILE"; then
+            return 1
+        fi
+    else
+        if ! run_with_progress "Устанавливаем ZenOS в выбранный Linux-раздел и сохраняем Windows-загрузчик." \
+            doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"; then
+            return 1
+        fi
+    fi
+    rm -f "$CONFIG_FILE"
+    CONFIG_FILE=
+
+    if [ "$install_mode" = dualboot ]; then
+        completion_text="Установка завершена. Запись ZenOS добавлена в UEFI; в меню GRUB доступны ZenOS и Windows Boot Manager. После перезагрузки извлеките ISO из виртуального привода. Secure Boot должен быть отключён для загрузки ZenOS. Перезагрузить сейчас?"
+    else
+        completion_text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"
+    fi
+    if [ "$(id -un 2>/dev/null || true)" = c-os-live ]; then
+        if zenity --question --no-markup --title="$TITLE" --width=620 \
+            --ok-label="Перезагрузить" --cancel-label="Позже" \
+            --text="$completion_text"; then
+            doas "$ROOT_HELPER" --reboot || show_error "Не удалось перезагрузить систему автоматически. Перезагрузите ее из меню питания."
+        else
+            show_info "Система установлена. Перезагрузите компьютер позже и извлеките ISO из виртуального привода."
+        fi
+    else
+        show_info "Система установлена. Извлеките ISO из виртуального привода и перезагрузите компьютер."
+    fi
+    exit 0
+}
+
+main "$@"

@@ -1,0 +1,25 @@
+#!/bin/sh
+# LDE shell launcher. Работает из репозитория и из установленного дерева.
+# Намеренно минимальный: только python3 из PATH (Alpine: /usr/bin/python3).
+set -u
+PATH="${PATH:+$PATH:}/usr/local/bin:/usr/bin:/bin"
+export PATH
+PYTHON=${LDE_PYTHON:-python3}
+
+# Каталог установки: /usr/lib/lde (пакет) или каталог репозитория.
+for candidate in /usr/lib/lde "$(dirname "$0")/.."; do
+    if [ -f "$candidate/lde/__init__.py" ]; then
+        LDE_ROOT=$(CDPATH= cd -- "$candidate" && pwd)
+        break
+    fi
+done
+: "${LDE_ROOT:=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)}"
+export LDE_ROOT
+export PYTHONPATH="$LDE_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONDONTWRITEBYTECODE=1
+
+command -v "$PYTHON" >/dev/null 2>&1 || {
+    echo "lde-shell: python3 не найден (нужен пакет python3)" >&2
+    exit 127
+}
+exec "$PYTHON" -m lde.cli "$@"

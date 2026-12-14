@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Превью LDE
+Comment=Показать интерфейс LDE в браузере (без Wayland)
+Exec=lde-preview
+Icon=video-display
+Terminal=false
+Categories=Development;
