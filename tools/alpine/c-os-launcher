@@ -6,45 +6,63 @@ set -u
 PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export PATH
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+I18N_HELPER=$SCRIPT_DIR/c-os-i18n
+translate_text() {
+    if [ -x "$I18N_HELPER" ]; then
+        "$I18N_HELPER" "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
 APP_CENTER=/usr/local/bin/c-os-app-center
 APP_INSTALLER=/usr/local/bin/c-os-installer
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
 LIVE_INSTALL_USER=c-os-live
+TITLE=$(translate_text "ZenOS Launcher")
 
 is_root() {
     [ "$(id -u)" -eq 0 ]
 }
 
 show_message() {
+    message=$(translate_text "$1")
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "ZenOS Launcher" --msgbox "$1" 12 78
+        dialog --title "$TITLE" --msgbox "$message" 12 78
     else
-        printf '\n%s\n\n' "$1"
-        printf 'Press Enter to continue...'
+        printf '\n%s\n\n' "$message"
+        printf '%s' "$(translate_text 'Press Enter to continue...')"
         IFS= read -r _ || true
     fi
 }
 
 choose_action() {
+    install_label=$(translate_text "Open the graphical ZenOS disk installer")
+    apps_label=$(translate_text "Open the ZenOS App Center")
+    network_label=$(translate_text "Configure Ethernet or Wi-Fi")
+    setup_label=$(translate_text "Advanced Alpine setup (text)")
+    shell_label=$(translate_text "Return to the shell")
+    menu_text=$(translate_text "LDE is the ZenOS desktop. Choose a recovery or system tool.")
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "ZenOS Launcher" \
-            --menu "LDE is the ZenOS desktop. Choose a recovery or system tool." \
+        dialog --title "$TITLE" \
+            --menu "$menu_text" \
             20 82 8 \
-            install "Open the graphical ZenOS disk installer" \
-            apps "Open the ZenOS App Center" \
-            network "Configure Ethernet or Wi-Fi" \
-            setup "Advanced Alpine setup (text)" \
-            shell "Return to the shell" 2>"$1"
+            install "$install_label" \
+            apps "$apps_label" \
+            network "$network_label" \
+            setup "$setup_label" \
+            shell "$shell_label" 2>"$1"
         return $?
     fi
 
-    printf '\nZenOS Launcher\n'
-    printf '  1) Open the graphical ZenOS disk installer\n'
-    printf '  2) Open the ZenOS App Center\n'
-    printf '  3) Configure Ethernet or Wi-Fi\n'
-    printf '  4) Advanced Alpine setup (text)\n'
-    printf '  0) Return to the shell\n'
-    printf 'Choose: '
+    printf '\n%s\n' "$TITLE"
+    printf '  1) %s\n' "$install_label"
+    printf '  2) %s\n' "$apps_label"
+    printf '  3) %s\n' "$network_label"
+    printf '  4) %s\n' "$setup_label"
+    printf '  0) %s\n' "$shell_label"
+    printf '%s ' "$(translate_text 'Choose:')"
     IFS= read -r choice || return 1
     case "$choice" in
         1) printf '%s\n' install > "$1" ;;
@@ -168,14 +186,17 @@ check_live_graphics() {
 start_live_desktop() {
     if ! check_live_graphics; then
         report_graphics_status "C_OS_GRAPHICS_MISSING=$missing_graphics PATH=$PATH"
-        show_message "Не найдены компоненты рабочего стола LDE:$missing_graphics. Перезагрузитесь с актуальным ISO ZenOS."
+        missing_text=$(translate_text "Не найдены компоненты рабочего стола LDE:")
+        reboot_text=$(translate_text "Перезагрузитесь с актуальным ISO ZenOS.")
+        show_message "$missing_text $missing_graphics. $reboot_text"
         return 1
     fi
     if ! lde-shell --doctor > /run/c-os-lde-doctor.log 2>&1; then
         details=$(tail -n 12 /run/c-os-lde-doctor.log 2>/dev/null | \
             tr '\r\n' ' ' | tr -cd '[:print:]' | cut -c 1-1000)
         report_graphics_status "C_OS_GRAPHICS_ERROR=LDE_doctor_failed details=$details"
-        show_message "Оболочка LDE не прошла проверку окружения.\n\n$details"
+        doctor_error=$(translate_text "Оболочка LDE не прошла проверку окружения.")
+        show_message "$doctor_error\n\n$details"
         return 1
     fi
     report_graphics_status C_OS_GRAPHICS_READY
@@ -200,7 +221,8 @@ start_live_desktop() {
             details=$(live_sway_error_details)
             log_b64=$(live_sway_error_log_b64)
             report_graphics_status "C_OS_GRAPHICS_ERROR=sway_session_failed_renderer_pixman details=$details LOG_B64=$log_b64"
-            show_message "Не удалось запустить Sway с программным рендерингом. $details"
+            render_error=$(translate_text "Не удалось запустить Sway с программным рендерингом.")
+            show_message "$render_error $details"
             return 1
         fi
         return 0
@@ -210,12 +232,14 @@ start_live_desktop() {
         return 0
     fi
     report_graphics_status C_OS_GRAPHICS_RENDERER_RETRY=software
-    printf '%s\n' "Sway could not start with the automatic renderer; retrying with pixman." >&2
+    retry_message=$(translate_text "Sway could not start with the automatic renderer; retrying with pixman.")
+    printf '%s\n' "$retry_message" >&2
     if ! run_live_sway software; then
         details=$(live_sway_error_details)
         log_b64=$(live_sway_error_log_b64)
         report_graphics_status "C_OS_GRAPHICS_ERROR=sway_session_failed_renderer_pixman details=$details LOG_B64=$log_b64"
-        show_message "Не удалось запустить Sway с программным рендерингом. $details"
+        render_error=$(translate_text "Не удалось запустить Sway с программным рендерингом.")
+        show_message "$render_error $details"
         return 1
     fi
 }
@@ -287,7 +311,8 @@ configure_network() {
 
     addresses=$(current_ipv4_addresses || true)
     if [ -n "$addresses" ]; then
-        show_message "$(printf 'Сетевые настройки завершены. Активные IPv4-адреса:\n%s' "$addresses")"
+        network_status=$(translate_text "Сетевые настройки завершены. Активные IPv4-адреса:")
+        show_message "$(printf '%s\n%s' "$network_status" "$addresses")"
     else
         show_message "IPv4-адрес пока не получен. Проверьте пароль Wi-Fi, DHCP или Ethernet и повторите подключение."
         return 1

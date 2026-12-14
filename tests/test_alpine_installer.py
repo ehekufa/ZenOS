@@ -17,6 +17,7 @@ LAUNCHER = ROOT / "tools/alpine/c-os-launcher"
 LIVE_SESSION = ROOT / "tools/alpine/c-os-live-session"
 LDE_SESSION = ROOT / "tools/alpine/c-os-lde-session"
 GUI_INSTALLER = ROOT / "tools/alpine/c-os-installer"
+I18N_HELPER = ROOT / "tools/alpine/c-os-i18n"
 ROOT_HELPER = ROOT / "tools/alpine/c-os-install-root"
 BUILD = ROOT / "tools/alpine/build-image.sh"
 BASE_SIZE_METER = ROOT / "tools/alpine/measure-base-size.py"
@@ -36,6 +37,26 @@ def package_set(name):
 
 
 class AlpineGraphicalInstallerTests(unittest.TestCase):
+    def test_installer_i18n_helper_translates_dynamic_root_diagnostics(self):
+        message = "disk installation failed (setup-disk exit code 9)"
+        expected = {
+            "ru": "Установка на диск завершилась с ошибкой (код завершения setup-disk: 9)",
+            "es": "Falló la instalación en el disco (código de salida de setup-disk: 9)",
+        }
+        for language, translated in expected.items():
+            with self.subTest(language=language):
+                env = os.environ.copy()
+                env["ZENOS_LANGUAGE"] = language
+                result = subprocess.run(
+                    [str(I18N_HELPER), message],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), translated)
+
     def test_qemu_smoke_decodes_separate_guest_log_marker(self):
         from tools.alpine.qemu_smoke import decode_guest_diagnostics
 
@@ -210,8 +231,10 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn('doas "$ROOT_HELPER" --install "$CONFIG_FILE"', installer)
         self.assertIn('doas "$ROOT_HELPER" --reboot', installer)
         self.assertIn("Все данные на выбранном диске будут удалены", installer)
+        self.assertIn('disk_warning=$(translate_text "Будет полностью очищен диск")', installer)
+        self.assertIn('--text="$confirmation_text"', installer)
         self.assertLess(
-            installer.index("--text=\"Будет полностью очищен диск"),
+            installer.index('disk_warning=$(translate_text "Будет полностью очищен диск")'),
             installer.index('doas "$ROOT_HELPER" --install "$CONFIG_FILE"'),
         )
         self.assertNotIn("KDE", installer)
@@ -224,15 +247,17 @@ class AlpineGraphicalInstallerTests(unittest.TestCase):
         self.assertIn("select_dualboot_esp", installer)
         self.assertIn('doas "$ROOT_HELPER" --preflight-dualboot', installer)
         self.assertIn('doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"', installer)
-        self.assertIn("--ok-label=\"Отформатировать выбранный раздел\"", installer)
-        self.assertIn("Будет отформатирован только Linux-раздел $root_partition", installer)
+        self.assertIn('--ok-label="$(translate_text "Отформатировать выбранный раздел")"', installer)
+        self.assertIn('format_intro=$(translate_text "Будет отформатирован только Linux-раздел")', installer)
+        self.assertIn('preserve_intro=$(translate_text "Без изменений останутся таблица разделов, остальные разделы, EFI System Partition")', installer)
+        self.assertIn('"$format_intro" "$root_partition" "$format_note"', installer)
+        self.assertIn('"$preserve_intro" "$esp_partition" "$preserve_note"', installer)
         self.assertIn("таблица разделов", installer)
-        self.assertIn("EFI System Partition $esp_partition", installer)
         self.assertIn("EFI/Microsoft/Boot/bootmgfw.efi", installer)
         self.assertIn("EFI/BOOT/BOOTX64.EFI", installer)
         self.assertIn("Secure Boot", installer)
         self.assertLess(
-            installer.index("--ok-label=\"Отформатировать выбранный раздел\""),
+            installer.index('--ok-label="$(translate_text "Отформатировать выбранный раздел")"'),
             installer.index('doas "$ROOT_HELPER" --install-dualboot "$CONFIG_FILE"'),
         )
 

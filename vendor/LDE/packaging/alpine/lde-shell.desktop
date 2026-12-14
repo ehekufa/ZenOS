@@ -1,7 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=Превью LDE
+Name[en]=LDE Preview
+Name[es]=Vista previa de LDE
 Comment=Показать интерфейс LDE в браузере (без Wayland)
+Comment[en]=Preview the LDE interface in a browser (no Wayland required)
+Comment[es]=Vista previa de la interfaz de LDE en un navegador (sin Wayland)
 Exec=lde-preview
 Icon=video-display
 Terminal=false

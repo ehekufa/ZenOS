@@ -29,6 +29,7 @@ import math
 from PIL import Image, ImageChops, ImageColor, ImageDraw
 
 from . import fonts, icons
+from lde.i18n import translate
 
 # Коэффициент суперсэмплинга для кривых. 4 — заметно гладко при скромной цене;
 # 8 почти не даёт выигрыша на глаз, но вчетверо дороже.
@@ -329,6 +330,7 @@ class Canvas:
 
     # --- текст ----------------------------------------------------------
     def text(self, xy, text, size, color, bold=False, anchor="la") -> tuple:
+        text = translate(text)
         if not text:
             return (0, 0, 0, 0)
         f = fonts.font(size, bold)
@@ -350,10 +352,12 @@ class Canvas:
             return (0, 0, 0, 0)
 
     def text_width(self, text, size, bold=False) -> int:
-        return fonts.text_width(text, size, bold)
+        return fonts.text_width(translate(text), size, bold)
 
     def ellipsized(self, xy, text, size, color, max_width, bold=False, anchor="la"):
-        return self.text(xy, fonts.ellipsize(text, max_width, size, bold), size, color, bold, anchor)
+        localized = translate(text)
+        return self.text(xy, fonts.ellipsize(localized, max_width, size, bold),
+                         size, color, bold, anchor)
 
     # --- изображения и иконки -------------------------------------------
     def paste(self, image, xy) -> None:

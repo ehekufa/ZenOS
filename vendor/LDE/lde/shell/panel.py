@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from lde.i18n import translate
 from lde.render import widgets
 from lde.render.canvas import Canvas
 from lde.render import fonts
@@ -276,7 +277,7 @@ class Panel:
         months = ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг",
                   "сен", "окт", "ноя", "дек")
         now = self.ctx.state.now
-        return f"{now.day} {months[now.month - 1]}"
+        return f"{now.day} {translate(months[now.month - 1])}"
 
 
 def _overlay_for(action):

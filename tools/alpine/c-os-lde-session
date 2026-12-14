@@ -5,6 +5,24 @@ set -u
 PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export PATH
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+I18N_HELPER=$SCRIPT_DIR/c-os-i18n
+translate_text() {
+    if [ -x "$I18N_HELPER" ]; then
+        "$I18N_HELPER" "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+TITLE=$(translate_text "LDE — ZenOS")
+if [ -x "$I18N_HELPER" ]; then
+    LANG=$($I18N_HELPER --locale)
+    LANGUAGE=$($I18N_HELPER --language)
+    LC_MESSAGES=$LANG
+    unset LC_ALL
+    export LANG LANGUAGE LC_MESSAGES
+fi
+
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
 
 report_live_status() {
@@ -12,9 +30,10 @@ report_live_status() {
 }
 
 show_live_error() {
+    translated=$(translate_text "$1")
     if command -v zenity >/dev/null 2>&1; then
-        zenity --error --no-markup --title="LDE — ZenOS" --width=620 \
-            --text="$1" 2>/dev/null || true
+        zenity --error --no-markup --title="$TITLE" --width=620 \
+            --text="$translated" 2>/dev/null || true
     fi
 }
 
@@ -49,7 +68,9 @@ while [ "$attempts" -lt 60 ]; do
             log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
             report_live_status C_OS_GRAPHICS_ERROR=LDE_runtime_exit \
                 "exit=$status LOG_B64=${log_b64:-}"
-            show_live_error "Оболочка LDE завершилась с ошибкой.\n\n${details:-Проверьте системный журнал.}"
+            shell_error=$(translate_text "Оболочка LDE завершилась с ошибкой.")
+            log_hint=$(translate_text "Проверьте системный журнал.")
+            show_live_error "$shell_error\n\n${details:-$log_hint}"
             [ ! -x /usr/local/bin/c-os-installer ] || \
                 /usr/local/bin/c-os-installer
         fi
@@ -70,6 +91,8 @@ details=$(tail -n 12 "$LDE_LOG" 2>/dev/null | tr '\r\n' ' ' | \
 log_b64=$(tail -c 720 "$LDE_LOG" 2>/dev/null | base64 | tr -d '\r\n')
 report_live_status C_OS_GRAPHICS_ERROR=LDE_session_not_ready \
     "exit=$status LOG_B64=${log_b64:-}"
-show_live_error "Не удалось запустить графическую оболочку LDE.\n\n${details:-Проверьте системный журнал.}"
+shell_error=$(translate_text "Не удалось запустить графическую оболочку LDE.")
+log_hint=$(translate_text "Проверьте системный журнал.")
+show_live_error "$shell_error\n\n${details:-$log_hint}"
 [ ! -x /usr/local/bin/c-os-installer ] || /usr/local/bin/c-os-installer
 exit 1

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from lde.i18n import translate
+
 
 class Hit:
     """Прямоугольная область, реагирующая на нажатие."""
@@ -189,7 +191,7 @@ def card(canvas, box, theme, title=None, subtitle=None, radius=None):
 
 
 def section_label(canvas, xy, theme, text):
-    canvas.text(xy, text.upper(), theme.metric("font_small"),
+    canvas.text(xy, translate(text).upper(), theme.metric("font_small"),
                 theme.color("text_faint"), bold=True)
 
 

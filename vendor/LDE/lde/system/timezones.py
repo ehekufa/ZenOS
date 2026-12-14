@@ -527,8 +527,11 @@ class Zone:
         return f"{human_city(self.city)} · {human_country(self.cc)}"
 
     def search_text(self) -> str:
+        from lde.i18n import city_name, country_name
+
         return " ".join((self.zone, self.city, human_city(self.city),
-                         self.cc, human_country(self.cc), self.comment)).lower()
+                         city_name(self), self.cc, human_country(self.cc),
+                         country_name(self.cc), self.comment)).lower()
 
     def __repr__(self):  # pragma: no cover
         return f"Zone({self.zone!r})"

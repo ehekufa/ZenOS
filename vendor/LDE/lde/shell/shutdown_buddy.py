@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from lde.i18n import format_session_duration as localized_duration
 from lde.render import widgets
 from lde.render.canvas import Canvas
 
@@ -158,7 +159,7 @@ class ShutdownBuddyPanel:
             ((duration_box[0] + duration_box[2]) / 2,
              (duration_box[1] + duration_box[3]) / 2),
             f"Мы были вместе в этом сеансе: "
-            f"{format_session_duration(state.goodbye_elapsed_seconds)}",
+            f"{localized_duration(state.goodbye_elapsed_seconds)}",
             font("font_small"), theme.color("text"),
             max(1, duration_box[2] - duration_box[0] - 2 * pad), anchor="mm",
         )

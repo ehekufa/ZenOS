@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from lde.i18n import country_name, translate
 from lde.render.widgets import HitLayer
 
 
@@ -238,9 +239,7 @@ class Context:
         current = self.settings.get("behavior", "timezone")
         names = [zone.zone for zone in zones]
         self.state.timezone_scroll = names.index(current) if current in names else 0
-        from lde.system.timezones import human_country
-
-        self.state.toast(f"{human_country(country)}: зон — {len(zones)}", 2.5)
+        self.state.toast(f"{country_name(country)}: зон — {len(zones)}", 2.5)
         return True
 
     def _do_timezone_hover(self, data=None):
@@ -435,10 +434,10 @@ class Context:
 
     def _do_slider_unavailable(self, data):
         target, detail = data if isinstance(data, tuple) else (data, "")
-        name = {"volume": "Громкость", "brightness": "Яркость"}.get(target, target)
-        message = f"{name}: недоступно"
+        name = translate({"volume": "Громкость", "brightness": "Яркость"}.get(target, target))
+        message = f"{name}: {translate('недоступно')}"
         if detail:
-            message += f" ({detail})"
+            message += f" ({translate(detail)})"
         self.state.toast(message, 4.5)
         return False
 
@@ -450,17 +449,19 @@ class Context:
 
     def _do_power_unsupported(self, data):
         """Кнопка действия питания, для которого нет команды в системе."""
-        label = ""
-        if isinstance(data, (tuple, list)) and len(data) >= 2:
-            label = data[1]
+        action = str(data[0]) if isinstance(data, (tuple, list)) and data else str(data)
+        fallback_label = data[1] if isinstance(data, (tuple, list)) and len(data) >= 2 else ""
+        label = {
+            "logout": "Выйти", "reboot": "Перезагрузить",
+            "shutdown": "Выключить", "lock": "Заблокировать",
+        }.get(action, fallback_label)
         hint = {
             "logout": "swaymsg не найден",
             "reboot": "loginctl/reboot недоступны",
             "shutdown": "loginctl/poweroff недоступны",
             "lock": "swaylock не установлен",
-        }.get(str(data[0]) if isinstance(data, (tuple, list)) and data else data,
-              "команда не установлена")
-        self.state.toast(f"{label or 'Действие'}: {hint}", 5.0)
+        }.get(action, "команда не установлена")
+        self.state.toast(f"{translate(label or 'Действие')}: {translate(hint)}", 5.0)
         return False
 
     def _do_volume_mute(self, data=None):

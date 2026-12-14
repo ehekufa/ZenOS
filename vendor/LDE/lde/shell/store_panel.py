@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from lde.i18n import translate
 from lde.render import widgets
 from lde.render.canvas import Canvas
 from lde.system import store as store_mod
@@ -212,7 +213,7 @@ class StorePanel:
                           x1 - text_x - P(12))
         size = store_mod.size_text(item.installed_mb)
         source = store_mod.SOURCE_LABELS.get(item.backend, item.backend)
-        meta = f"{item.category} · {source} · {size}"
+        meta = f"{translate(item.category)} · {translate(source)} · {translate(size)}"
         meta_y = y0 + P(16) + name_size + P(6) + theme.metric("font_small")
         canvas.text((text_x, meta_y), meta,
                     max(9, theme.metric("font_small") - 1), theme.color("text_faint"))
@@ -249,7 +250,8 @@ class StorePanel:
             canvas.accent_gradient((bar[0] + offset, bar[1],
                                     bar[0] + offset + span, bar[3]), P(2), theme)
         elif entry.status == store_mod.FAILED:
-            canvas.ellipsized((x0 + P(12), y1 - P(10)), entry.detail or "ошибка установки",
+            canvas.ellipsized((x0 + P(12), y1 - P(10)),
+                              entry.detail or "ошибка установки",
                               max(9, theme.metric("font_small") - 1),
                               theme.color("danger"), w - P(24), anchor="ls")
         ctx.hit((x0, y0, x1, y1), "store.card", item.app_id, hits=layer)

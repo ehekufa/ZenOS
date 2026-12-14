@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111016">
-  <meta name="description" content="ZenOS Linux — экспериментальная Alpine Linux x86_64 система с оболочкой LDE на Wayland/Sway и пакетами Alpine.">
+  <meta name="description" content="ZenOS Linux is an experimental Alpine Linux x86_64 system with the existing LDE desktop on Wayland/Sway.">
   <meta property="og:title" content="ZenOS Linux — Alpine x86_64">
-  <meta property="og:description" content="Компактная Linux-система с существующей оболочкой LDE и выбором приложений из Alpine repositories.">
+  <meta property="og:description" content="ZenOS Linux is an experimental Alpine Linux x86_64 system with the existing LDE desktop on Wayland/Sway.">
   <meta property="og:type" content="website">
   <title>ZenOS Linux — Alpine x86_64</title>
   <link rel="icon" type="image/svg+xml" href="assets/zenos-mark.svg">
@@ -19,20 +19,20 @@
   <div class="page-glow" aria-hidden="true"></div>
   <header class="site-header">
     <div class="header-inner wrap">
-      <a class="brand" href="#top" aria-label="ZenOS Linux — наверх" data-i18n-aria="brand.home">
+      <a class="brand" href="#top" aria-label="ZenOS Linux — back to top" data-i18n-aria="brand.home">
         <img src="assets/zenos-mark.svg" alt="" width="42" height="42">
         <span>ZenOS</span>
         <small>LINUX</small>
       </a>
-      <nav class="site-nav" id="siteNav" aria-label="Основная навигация" data-i18n-aria="nav.label">
-        <a href="#system" data-i18n="nav.system">Система</a>
-        <a href="#apps" data-i18n="nav.apps">Приложения</a>
-        <a href="#checks" data-i18n="nav.checks">Проверки</a>
+      <nav class="site-nav" id="siteNav" aria-label="Primary navigation" data-i18n-aria="nav.label">
+        <a href="#system" data-i18n="nav.system">System</a>
+        <a href="#apps" data-i18n="nav.apps">Apps</a>
+        <a href="#checks" data-i18n="nav.checks">Checks</a>
       </nav>
       <div class="header-actions">
-        <button class="language-toggle" id="languageToggle" type="button" aria-label="Switch to English" data-i18n-aria="language.label">EN</button>
-        <a class="header-link" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer" data-i18n="nav.builds">Сборки</a>
-        <button class="menu-toggle" id="menuToggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Открыть меню" data-i18n-aria="menu.label"><span></span><span></span><span></span></button>
+        <button class="language-toggle" id="languageToggle" type="button" aria-label="Switch to Russian" data-i18n-aria="language.label">RU</button>
+        <a class="header-link" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer" data-i18n="nav.builds">Builds</a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="Open menu" data-i18n-aria="menu.label"><span></span><span></span><span></span></button>
       </div>
     </div>
   </header>
@@ -41,16 +41,16 @@
     <section class="hero wrap" aria-labelledby="heroTitle">
       <div class="hero-copy">
         <p class="eyebrow"><span class="status-dot"></span><span data-i18n="hero.eyebrow">ALPINE LINUX 3.25 · x86_64</span></p>
-        <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, без лишнего.</span><br><em data-i18n="hero.titleB">Свой путь к рабочему столу.</em></h1>
-        <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux — экспериментальная Alpine-система с LDE на Wayland/Sway, универсальным ядром LTS и полным набором firmware. ISO загружается сразу в рабочий стол; Wi-Fi можно настроить прямо из LDE.</p>
+        <h1 id="heroTitle"><span data-i18n="hero.titleA">Linux, without the extra weight.</span><br><em data-i18n="hero.titleB">A desktop on your terms.</em></h1>
+        <p class="hero-lede" data-i18n="hero.lede">ZenOS Linux is an experimental Alpine desktop with LDE on Wayland/Sway, a general-purpose LTS kernel, and a full firmware set. The live ISO boots straight to the desktop, with Wi-Fi setup available from LDE.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">Открыть сборки</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
-          <a class="button button-quiet" href="https://github.com/ehekufa/ZenOS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Исходный код</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
+          <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="hero.actionBuilds">View builds</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
+          <a class="button button-quiet" href="https://github.com/ehekufa/ZenOS" target="_blank" rel="noreferrer"><span data-i18n="hero.actionSource">Source code</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
         </div>
-        <p class="hero-note" data-i18n="hero.note">ISO считается проверенным только после успешного CI: лимит размера и загрузка в QEMU.</p>
+        <p class="hero-note" data-i18n="hero.note">CI checks every build for ISO size, desktop boot, and a QEMU installation.</p>
       </div>
 
-      <div class="profile-card" aria-label="Профиль ZenOS Linux" data-i18n-aria="profile.label">
+      <div class="profile-card" aria-label="ZenOS Linux profile" data-i18n-aria="profile.label">
         <div class="profile-top"><span class="profile-led"></span><span data-i18n="profile.caption">LIVE IMAGE PROFILE</span><span class="profile-index">01 / LINUX</span></div>
         <div class="profile-main">
           <div class="profile-mark"><img src="assets/zenos-mark.svg" alt="" width="50" height="50"></div>
@@ -62,69 +62,69 @@
           <div><span>02</span><b>Wayland / Sway</b><small data-i18n="profile.desktop">LDE · Sway · foot</small></div>
           <div><span>03</span><b>ZenOS Tools</b><small data-i18n="profile.tools">Launcher · App Center</small></div>
         </div>
-        <div class="profile-budget"><span data-i18n="profile.budget">ЛИМИТ ISO</span><strong>750 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
+        <div class="profile-budget"><span data-i18n="profile.budget">ISO SIZE CAP</span><strong>750 000 000 <i>bytes</i></strong><div class="budget-track"><span></span></div></div>
       </div>
     </section>
 
-    <section class="quick-facts wrap" aria-label="Ключевые характеристики" data-i18n-aria="facts.label">
-      <div><span class="fact-icon">01</span><strong>x86_64</strong><small data-i18n="facts.arch">архитектура</small></div>
-      <div><span class="fact-icon">02</span><strong>Wayland</strong><small data-i18n="facts.session">сеанс LDE / Sway</small></div>
-      <div><span class="fact-icon">03</span><strong>apk</strong><small data-i18n="facts.packages">пакеты Alpine</small></div>
-      <div><span class="fact-icon">04</span><strong>Linux LTS</strong><small data-i18n="facts.iso">ядро и полный firmware</small></div>
+    <section class="quick-facts wrap" aria-label="Key specifications" data-i18n-aria="facts.label">
+      <div><span class="fact-icon">01</span><strong>x86_64</strong><small data-i18n="facts.arch">architecture</small></div>
+      <div><span class="fact-icon">02</span><strong>Wayland</strong><small data-i18n="facts.session">LDE / Sway session</small></div>
+      <div><span class="fact-icon">03</span><strong>apk</strong><small data-i18n="facts.packages">Alpine packages</small></div>
+      <div><span class="fact-icon">04</span><strong>Linux LTS</strong><small data-i18n="facts.iso">kernel and full firmware</small></div>
     </section>
 
     <section class="section wrap" id="system" aria-labelledby="systemTitle">
       <div class="section-heading">
-        <p class="eyebrow" data-i18n="system.eyebrow">ПРОСТАЯ ОСНОВА</p>
-        <h2 id="systemTitle"><span data-i18n="system.titleA">Alpine в основе.</span><br><em data-i18n="system.titleB">Только нужное на старте.</em></h2>
-        <p data-i18n="system.lede">В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и установщик диска.</p>
+        <p class="eyebrow" data-i18n="system.eyebrow">A SMALL BASE</p>
+        <h2 id="systemTitle"><span data-i18n="system.titleA">Alpine underneath.</span><br><em data-i18n="system.titleB">Only the essentials at boot.</em></h2>
+        <p data-i18n="system.lede">The installed system includes host glibc 2.44 and glibc-dev alongside Alpine&#x27;s main musl libc; individual application compatibility still needs testing. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.</p>
       </div>
       <div class="feature-grid">
-        <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">Оболочка LDE</h3><p data-i18n="system.cardDesktopCopy">LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.</p></article>
-        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">ZenOS Launcher</h3><p data-i18n="system.cardLauncherCopy">ZenOS Launcher остаётся инструментом live-сеанса для сети, App Center и штатной настройки Alpine.</p></article>
-        <article class="feature-card"><span class="feature-number">A / 03</span><div class="feature-glyph glyph-plus">+</div><h3 data-i18n="system.cardApps">App Center</h3><p data-i18n="system.cardAppsCopy">Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 01</span><div class="feature-glyph glyph-window"><i></i><i></i><i></i></div><h3 data-i18n="system.cardDesktop">LDE desktop shell</h3><p data-i18n="system.cardDesktopCopy">LDE provides the panel, application menu, and settings on Sway/wlroots; no desktop download is needed at boot.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 02</span><div class="feature-glyph glyph-terminal">$_</div><h3 data-i18n="system.cardLauncher">ZenOS Launcher</h3><p data-i18n="system.cardLauncherCopy">A live-session recovery menu for networking, App Center, and Alpine&#x27;s standard setup tools.</p></article>
+        <article class="feature-card"><span class="feature-number">A / 03</span><div class="feature-glyph glyph-plus">+</div><h3 data-i18n="system.cardApps">App Center</h3><p data-i18n="system.cardAppsCopy">Selected applications install from Alpine repositories with apk, keeping the base ISO lean.</p></article>
       </div>
     </section>
 
     <section class="apps-section" id="apps" aria-labelledby="appsTitle">
       <div class="wrap apps-layout">
         <div class="section-heading apps-heading">
-          <p class="eyebrow" data-i18n="apps.eyebrow">ПО ТВОЕМУ ВЫБОРУ</p>
-          <h2 id="appsTitle" data-i18n="apps.title">Сначала минимум.<br><em>Остальное — через apk.</em></h2>
-          <p data-i18n="apps.lede">Каталог оставляет лёгкие варианты рядом с полнофункциональными приложениями. Выбор пакета запускает его установку.</p>
-          <a class="text-link" href="https://github.com/ehekufa/ZenOS/blob/main/docs/linux-app-runtime.md" target="_blank" rel="noreferrer"><span data-i18n="apps.details">Пакеты и ограничения</span><span aria-hidden="true">↗</span></a>
+          <p class="eyebrow" data-i18n="apps.eyebrow">CHOOSE WHAT YOU NEED</p>
+          <h2 id="appsTitle"><span data-i18n="apps.titleA">Start small.</span><br><em data-i18n="apps.titleB">Add the rest with apk.</em></h2>
+          <p data-i18n="apps.lede">Lightweight options sit alongside full-featured applications. Selecting a package starts its installation.</p>
+          <a class="text-link" href="https://github.com/ehekufa/ZenOS/blob/main/docs/linux-app-runtime.md" target="_blank" rel="noreferrer"><span data-i18n="apps.details">Packages and trade-offs</span><span aria-hidden="true">↗</span></a>
         </div>
         <div class="app-list">
-          <article class="app-row"><span class="app-index">01</span><div><h3 data-i18n="apps.web">Веб</h3><p><b>NetSurf</b><span data-i18n="apps.webNote"> лёгкий, но с ограничениями</span><br><b>Falkon · Firefox</b><span data-i18n="apps.webFull"> — дополнительные браузеры</span></p></div><span class="app-mark">↗</span></article>
-          <article class="app-row"><span class="app-index">02</span><div><h3 data-i18n="apps.mail">Почта</h3><p><b>aerc</b><span data-i18n="apps.mailNote"> — терминальный клиент</span><br><b>Thunderbird</b><span data-i18n="apps.mailFull"> — полноценный GUI</span></p></div><span class="app-mark">@</span></article>
-          <article class="app-row"><span class="app-index">03</span><div><h3 data-i18n="apps.chat">Чаты</h3><p><b>Profanity · Irssi</b><span data-i18n="apps.chatNote"> — XMPP и IRC в терминале</span><br><b>Dino · Nheko · Mumble · WeeChat</b></p></div><span class="app-mark">#</span></article>
-          <article class="app-row"><span class="app-index">04</span><div><h3 data-i18n="apps.media">Видео</h3><p><b>mpv · wf-recorder</b><span data-i18n="apps.mediaNote"> — плеер и запись экрана</span><br><b>OBS Studio</b><span data-i18n="apps.mediaFull"> — опционально, крупнее</span></p></div><span class="app-mark">▶</span></article>
+          <article class="app-row"><span class="app-index">01</span><div><h3 data-i18n="apps.web">Web</h3><p><b>NetSurf</b><span data-i18n="apps.webNote"> lightweight, with limitations</span><br><b>Falkon · Firefox</b><span data-i18n="apps.webFull"> — optional browsers</span></p></div><span class="app-mark">↗</span></article>
+          <article class="app-row"><span class="app-index">02</span><div><h3 data-i18n="apps.mail">Email</h3><p><b>aerc</b><span data-i18n="apps.mailNote"> — terminal client</span><br><b>Thunderbird</b><span data-i18n="apps.mailFull"> — full desktop client</span></p></div><span class="app-mark">@</span></article>
+          <article class="app-row"><span class="app-index">03</span><div><h3 data-i18n="apps.chat">Chat</h3><p><b>Profanity · Irssi</b><span data-i18n="apps.chatNote"> — terminal XMPP and IRC</span><br><b>Dino · Nheko · Mumble · WeeChat</b></p></div><span class="app-mark">#</span></article>
+          <article class="app-row"><span class="app-index">04</span><div><h3 data-i18n="apps.media">Video</h3><p><b>mpv · wf-recorder</b><span data-i18n="apps.mediaNote"> — player and screen recorder</span><br><b>OBS Studio</b><span data-i18n="apps.mediaFull"> — optional, larger install</span></p></div><span class="app-mark">▶</span></article>
         </div>
       </div>
     </section>
 
     <section class="section wrap runtime-section" aria-labelledby="runtimeTitle">
       <div class="section-heading">
-        <p class="eyebrow" data-i18n="runtime.eyebrow">СЕТЬ И ГРАФИКА</p>
-        <h2 id="runtimeTitle" data-i18n="runtime.title">Для обычного железа — с запасным режимом.</h2>
+        <p class="eyebrow" data-i18n="runtime.eyebrow">NETWORK AND GRAPHICS</p>
+        <h2 id="runtimeTitle" data-i18n="runtime.title">Built for everyday hardware, with a fallback.</h2>
       </div>
       <div class="runtime-grid">
-        <article class="runtime-card"><span class="runtime-tag">NETWORK</span><h3 data-i18n="runtime.network">Ethernet и Wi-Fi</h3><p data-i18n="runtime.networkCopy">NetworkManager управляет Ethernet и Wi-Fi в live-системе и после установки. Кнопка сети на панели LDE открывает nmtui.</p></article>
-        <article class="runtime-card"><span class="runtime-tag">MESA / PIXMAN</span><h3 data-i18n="runtime.graphics">Software-renderer fallback</h3><p data-i18n="runtime.graphicsCopy">Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.</p></article>
+        <article class="runtime-card"><span class="runtime-tag">NETWORK</span><h3 data-i18n="runtime.network">Ethernet and Wi-Fi</h3><p data-i18n="runtime.networkCopy">NetworkManager handles Ethernet and Wi-Fi in the live and installed system. The LDE network button opens nmtui.</p></article>
+        <article class="runtime-card"><span class="runtime-tag">MESA / PIXMAN</span><h3 data-i18n="runtime.graphics">Software-renderer fallback</h3><p data-i18n="runtime.graphicsCopy">Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.</p></article>
       </div>
     </section>
 
     <section class="checks-section" id="checks" aria-labelledby="checksTitle">
       <div class="wrap checks-content">
-        <div><p class="eyebrow" data-i18n="checks.eyebrow">ПРОВЕРКА В CI</p><h2 id="checksTitle" data-i18n="checks.title">Измеряем образ.<br><em>Не обещаем на словах.</em></h2><p data-i18n="checks.copy">Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.</p></div>
-        <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">Смотреть CI и артефакты</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
+        <div><p class="eyebrow" data-i18n="checks.eyebrow">CI CHECKS</p><h2 id="checksTitle"><span data-i18n="checks.titleA">Measure the image.</span><br><em data-i18n="checks.titleB">Don&#x27;t just promise.</em></h2><p data-i18n="checks.copy">Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.</p></div>
+        <a class="button button-primary" href="https://github.com/ehekufa/ZenOS/actions/workflows/build-iso.yml" target="_blank" rel="noreferrer"><span data-i18n="checks.action">View CI and artifacts</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10 5l5 5-5 5"/></svg></a>
       </div>
     </section>
   </main>
 
   <footer class="site-footer wrap">
     <a class="brand footer-brand" href="#top"><img src="assets/zenos-mark.svg" alt="" width="34" height="34"><span>ZenOS</span><small>LINUX</small></a>
-    <p data-i18n="footer.note">Экспериментальная система на Alpine Linux. Проверяй ISO в виртуальной машине.</p>
+    <p data-i18n="footer.note">An experimental Alpine Linux system. Test the ISO in a virtual machine.</p>
     <a href="https://github.com/ehekufa/ZenOS" target="_blank" rel="noreferrer">GITHUB ↗</a>
   </footer>
 </body>

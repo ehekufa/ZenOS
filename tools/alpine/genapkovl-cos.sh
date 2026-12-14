@@ -263,6 +263,8 @@ install -m 0755 "$REPO_ROOT/tools/alpine/c-os-app-center" \
     "$tmp/usr/local/bin/c-os-app-center"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-installer" \
     "$tmp/usr/local/bin/c-os-installer"
+install -m 0755 "$REPO_ROOT/tools/alpine/c-os-i18n" \
+    "$tmp/usr/local/bin/c-os-i18n"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-lde-session" \
     "$tmp/usr/local/bin/c-os-lde-session"
 install -m 0755 "$REPO_ROOT/tools/alpine/c-os-install-root" \
@@ -280,7 +282,11 @@ cat > "$tmp/usr/share/applications/c-os-launcher.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=ZenOS Launcher
+Name[ru]=Средство запуска ZenOS
+Name[es]=Lanzador de ZenOS
 Comment=Open the ZenOS launcher, configure networking, or install the system
+Comment[ru]=Запуск инструментов ZenOS, настройка сети и установка системы
+Comment[es]=Abre las herramientas de ZenOS, configura la red o instala el sistema
 Exec=foot -e c-os-launcher
 Icon=preferences-system
 Terminal=false
@@ -291,7 +297,11 @@ cat > "$tmp/usr/share/applications/c-os-app-center.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=ZenOS App Center
+Name[ru]=Центр приложений ZenOS
+Name[es]=Centro de aplicaciones de ZenOS
 Comment=Install applications and graphics support from Alpine repositories
+Comment[ru]=Установка приложений и графических компонентов из репозиториев Alpine
+Comment[es]=Instala aplicaciones y componentes gráficos desde los repositorios de Alpine
 Exec=foot -e c-os-app-center
 Icon=system-software-install
 Terminal=false
@@ -366,8 +376,10 @@ cat > "$tmp/usr/share/applications/zenos-network.desktop" <<'EOF'
 Type=Application
 Name=Сетевые подключения
 Name[en]=Network Connections
+Name[es]=Conexiones de red
 Comment=Настроить Ethernet и Wi-Fi
 Comment[en]=Configure Ethernet and Wi-Fi connections
+Comment[es]=Configurar conexiones Ethernet y Wi-Fi
 Exec=foot -e doas nmtui
 Icon=network-wireless
 Terminal=false

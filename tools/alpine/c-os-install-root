@@ -8,7 +8,7 @@ PATH="${PATH:+$PATH:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bi
 export PATH
 PACKAGE_LIST=/usr/local/lib/c-os-packages.sh
 [ -r "$PACKAGE_LIST" ] || {
-    printf 'ZenOS installer: package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
+    printf 'package manifest is missing: %s\n' "$PACKAGE_LIST" >&2
     exit 1
 }
 . "$PACKAGE_LIST"
@@ -31,7 +31,9 @@ message() {
 }
 
 fail() {
-    message "ZenOS installer: $*" >&2
+    # The unprivileged installer translates each diagnostic using the user's
+    # selected language after collecting this helper's log.
+    message "$*" >&2
     exit 1
 }
 
@@ -456,6 +458,7 @@ backup_live_state() {
         usr/local/lib/c-os-packages.sh \
         usr/local/bin/c-os-launcher usr/local/bin/c-os-app-center \
         usr/local/bin/c-os-installer usr/local/bin/c-os-lde-session \
+        usr/local/bin/c-os-i18n \
         usr/local/sbin/c-os-install-root usr/local/sbin/c-os-live-session \
         usr/local/sbin/c-os-user-session usr/local/sbin/c-os-sway-session \
         usr/local/sbin/c-os-update \
@@ -828,6 +831,7 @@ EOF
         /usr/bin/lde-settings \
         /usr/bin/lde-timezone \
         /usr/local/bin/c-os-lde-session \
+        /usr/local/bin/c-os-i18n \
         /usr/local/sbin/c-os-user-session \
         /usr/local/sbin/c-os-sway-session \
         /usr/local/sbin/c-os-update \

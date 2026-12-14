@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
+from lde.i18n import current_language, locale_for_language
 from . import proc, sysinfo
 from .timezones import (can_apply_system_timezone, process_env,
                         set_system_timezone, validate_zone)
@@ -142,15 +144,14 @@ class Actions:
     # --- приложения -----------------------------------------------------
     # --- часовой пояс ---------------------------------------------------
     def launch_env(self) -> dict | None:
-        """Окружение для запускаемых программ: TZ выбранного в LDE пояса.
-
-        Пока пояс не выбран или совпадает с системным, окружение не трогаем:
-        приложение должно видеть настоящий пояс системы.
-        """
+        """Pass the selected time zone and UI language to launched applications."""
         zone = self.settings.get("behavior", "timezone")
-        if not zone or not validate_zone(zone):
-            return None
-        return process_env(zone)
+        env = process_env(zone) if zone and validate_zone(zone) else dict(os.environ)
+        language = current_language()
+        env["LANG"] = locale_for_language(language)
+        env["LANGUAGE"] = language
+        env["LC_MESSAGES"] = locale_for_language(language)
+        return env
 
     def apply_timezone(self, zone: str) -> Result:
         """Сохраняет пояс в LDE и, если есть права, применяет ко всей системе."""
