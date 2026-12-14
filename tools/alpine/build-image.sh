@@ -226,10 +226,18 @@ export PACKAGER_PUBKEY=$key_path.pub
 # Keep a small, signed local APK repository in the live/installed overlay so
 # setup-disk can resolve the pinned glibc packages without replacing Alpine's
 # official musl-based repositories.
-apk index \
-    --description "ZenOS pinned glibc 2.44 x86_64" \
-    --output "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz" \
-    "$GLIBC_REPOSITORY"/x86_64/*.apk
+# apk index verifies every signed APK while reading package metadata. Give it
+# the pinned upstream key through a private key directory instead of adding a
+# third-party trust key to the build host's global /etc/apk/keys.
+glibc_index_key_dir=$(mktemp -d "$WORK_DIR/glibc-index-keys.XXXXXX")
+(
+    trap 'rm -rf "$glibc_index_key_dir"' EXIT
+    install -m 0644 "$GLIBC_APK_KEY" "$glibc_index_key_dir/"
+    apk --keys-dir "$glibc_index_key_dir" index \
+        --description "ZenOS pinned glibc 2.44 x86_64" \
+        --output "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz" \
+        "$GLIBC_REPOSITORY"/x86_64/*.apk
+)
 abuild-sign "$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz"
 
 # Exercise the actual Alpine 3.25 apk-tools resolver against the same local
