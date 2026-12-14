@@ -119,6 +119,7 @@ class AlpineGlibcTests(unittest.TestCase):
         self.assertIn("fetch-glibc-apks.py", build)
         self.assertIn("abuild-sign \"$GLIBC_REPOSITORY/x86_64/APKINDEX.tar.gz\"", build)
         self.assertIn('apk --keys-dir "$glibc_index_key_dir" index', build)
+        self.assertIn('[ -L "$glibc_verify_root/lib/ld-linux-x86-64.so.2" ]', build)
         self.assertIn("glibc-dev-2.44.apk", build)
         self.assertIn("glibc-i18n-2.44.apk", build)
         self.assertIn(

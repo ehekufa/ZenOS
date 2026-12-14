@@ -276,8 +276,14 @@ PY
     apk --arch x86_64 --root "$glibc_verify_root" \
         --cache-dir "$APK_CACHE_DIR" \
         add --initdb --no-scripts --no-progress $C_OS_GLIBC_PACKAGES
-    [ -e "$glibc_verify_root/lib/ld-linux-x86-64.so.2" ] || {
-        echo "error: Alpine apk-tools did not install the glibc ELF interpreter" >&2
+    # The /lib interpreter is an absolute symlink, so test it with -L while
+    # inspecting the staged root from outside its namespace.
+    [ -L "$glibc_verify_root/lib/ld-linux-x86-64.so.2" ] || {
+        echo "error: Alpine apk-tools did not install the glibc ELF interpreter symlink" >&2
+        exit 1
+    }
+    [ -s "$glibc_verify_root/usr/glibc-compat/lib/ld-linux-x86-64.so.2" ] || {
+        echo "error: Alpine apk-tools did not install the glibc ELF interpreter payload" >&2
         exit 1
     }
     [ -s "$glibc_verify_root/usr/glibc-compat/lib/libc.so.6" ] || {
