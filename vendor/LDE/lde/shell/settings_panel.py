@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from lde.i18n import LANGUAGES, LANGUAGE_NAMES
 from lde.render import icons, widgets
 from lde.render.canvas import Canvas
 from lde.shell import wallpaper
@@ -157,7 +158,7 @@ class SettingsPanel:
         if section == "panel":
             return 4 * (P(24) + P(26)) + 3 * P(60) + 2 * P(50) + P(160)
         if section == "behavior":
-            return P(26) + P(68) + P(26) + 2 * P(60) + P(24) + 6 * P(26) + P(40)
+            return P(26) + P(84) + P(68) + P(26) + 2 * P(60) + P(24) + 6 * P(26) + P(40)
         return (P(26) + 8 * P(44) + P(52) + P(50) + P(26) + P(68)
                 + P(26) + P(220) + P(24))
 
@@ -311,6 +312,26 @@ class SettingsPanel:
         P = theme.px
         size = theme.metric("font_ui")
         y = top
+
+        widgets.section_label(canvas, (x0, y), theme, "Язык интерфейса")
+        y += P(26)
+        language = ctx.settings.get("behavior", "language")
+        gap = P(8)
+        button_w = max(1, (x1 - x0 - gap * (len(LANGUAGES) - 1)) // len(LANGUAGES))
+        for index, code in enumerate(LANGUAGES):
+            left = x0 + index * (button_w + gap)
+            box = (left, y, left + button_w, y + P(42))
+            active = language == code
+            canvas.rounded(box, P(10),
+                           theme.with_alpha("accent", 44 if active else 16))
+            if active:
+                canvas.rounded(box, P(10), theme.color("accent"), width=1.5)
+            canvas.text(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2),
+                        LANGUAGE_NAMES[code], theme.metric("font_small"),
+                        theme.color("text") if active else theme.color("text_dim"),
+                        bold=active, anchor="mm")
+            ctx.hit(box, "setting.set", ("behavior", "language", code), hits=layer)
+        y += P(58)
 
         widgets.section_label(canvas, (x0, y), theme, "Рабочие столы")
         y += P(26)

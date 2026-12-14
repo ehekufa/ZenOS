@@ -1,6 +1,17 @@
 #!/bin/sh
 set -u
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+I18N_HELPER=$SCRIPT_DIR/c-os-i18n
+translate_text() {
+    if [ -x "$I18N_HELPER" ]; then
+        "$I18N_HELPER" "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+TITLE=$(translate_text "ZenOS App Center")
+
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
 
@@ -13,11 +24,12 @@ run_apk() {
 }
 
 show_message() {
+    message=$(translate_text "$1")
     if command -v dialog >/dev/null 2>&1; then
-        dialog --title "ZenOS App Center" --msgbox "$1" 10 76
+        dialog --title "$TITLE" --msgbox "$message" 10 76
     else
-        printf '\n%s\n\n' "$1"
-        printf 'Press Enter to continue...'
+        printf '\n%s\n\n' "$message"
+        printf '%s' "$(translate_text 'Press Enter to continue...')"
         IFS= read -r _ || true
     fi
 }
@@ -52,7 +64,7 @@ install_packages() {
 
 ensure_dialog() {
     command -v dialog >/dev/null 2>&1 && return 0
-    printf '%s\n' "Installing the App Center interface..."
+    printf '%s\n' "$(translate_text "Installing the App Center interface...")"
     if ! install_packages dialog; then
         show_message "Could not install dialog. Check the network connection and try again."
         return 1
@@ -60,10 +72,25 @@ ensure_dialog() {
 }
 
 choose_packages() {
-    title=$1
-    description=$2
+    title=$(translate_text "$1")
+    description=$(translate_text "$2")
     shift 2
     : > "$tmp_dir/packages"
+    choices=$tmp_dir/choices
+    : > "$choices"
+    while [ "$#" -ge 3 ]; do
+        package_id=$1
+        package_label=$(translate_text "$2")
+        package_state=$3
+        printf '%s\t%s\t%s\n' "$package_id" "$package_label" "$package_state" >> "$choices"
+        shift 3
+    done
+    set --
+    tab=$(printf '\t')
+    while IFS="$tab" read -r package_id package_label package_state; do
+        [ -n "$package_id" ] || continue
+        set -- "$@" "$package_id" "$package_label" "$package_state"
+    done < "$choices"
     if ! dialog --title "$title" --separate-output \
         --checklist "$description" 22 80 12 "$@" 2>"$tmp_dir/packages"; then
         return 1
@@ -108,14 +135,14 @@ main() {
 
     while :; do
         : > "$tmp_dir/category"
-        if ! dialog --title "ZenOS App Center" \
-            --menu "Choose a category. Packages are downloaded and installed with Alpine apk." \
+        if ! dialog --title "$TITLE" \
+            --menu "$(translate_text "Choose a category. Packages are downloaded and installed with Alpine apk.")" \
             18 78 8 \
-            internet "Web and email" \
-            messaging "Messengers and chat" \
-            video "Video and streaming" \
-            graphics "Vulkan diagnostics" \
-            quit "Close" 2>"$tmp_dir/category"; then
+            internet "$(translate_text "Web and email")" \
+            messaging "$(translate_text "Messengers and chat")" \
+            video "$(translate_text "Video and streaming")" \
+            graphics "$(translate_text "Vulkan diagnostics")" \
+            quit "$(translate_text "Close")" 2>"$tmp_dir/category"; then
             return 0
         fi
 

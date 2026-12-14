@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 
 from lde.render.canvas import Canvas
+from lde.i18n import current_language, set_language
 from lde.shell import wallpaper
 from lde.shell.appmenu import AppMenu
 from lde.shell.calendar import CalendarPanel
@@ -51,6 +52,8 @@ class Surface:
 class Desktop:
     def __init__(self, settings, state, actions, apps, overlay_provider=None):
         self.settings = settings
+        set_language(settings.get("behavior", "language"))
+        self._language = current_language()
         self.state = state
         self.actions = actions
         self.apps = apps
@@ -79,6 +82,12 @@ class Desktop:
 
     # --- настройки -------------------------------------------------------
     def _settings_changed(self, settings=None):
+        set_language(self.settings.get("behavior", "language"))
+        language = current_language()
+        if language != self._language:
+            self._language = language
+            if hasattr(self.apps, "reload"):
+                self.apps.reload()
         self.theme = self.settings.theme()
         self.ctx.theme = self.theme
         self.state.scale = self.theme.scale

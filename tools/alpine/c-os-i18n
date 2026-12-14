@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Translate one ZenOS user-facing string using the shared LDE catalog.
+
+Usage: c-os-i18n [--language|--locale|TEXT]
+
+The helper reads the saved LDE language (English on a fresh install), then
+translates strings supplied by the Alpine launcher and installer. Unknown
+messages are intentionally passed through unchanged.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import sys
+
+
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+for candidate in (
+    pathlib.Path("/usr/lib/lde"),
+    pathlib.Path("/usr/local/lib/lde"),
+    SCRIPT_DIR.parents[1] / "vendor" / "LDE",
+):
+    if (candidate / "lde" / "i18n.py").is_file():
+        sys.path.insert(0, str(candidate))
+        break
+
+
+def selected_language() -> str:
+    explicit = os.environ.get("ZENOS_LANGUAGE") or os.environ.get("LDE_LANGUAGE")
+    if explicit:
+        from lde.i18n import set_language
+
+        return set_language(explicit)
+    try:
+        from lde.config import Settings
+
+        return Settings().get("behavior", "language")
+    except Exception:  # noqa: BLE001 - early live boot may run before LDE install
+        from lde.i18n import set_language
+
+        hint = os.environ.get("LANGUAGE") or os.environ.get("LANG") or "en"
+        return set_language(hint.split(":", 1)[0])
+
+
+def main() -> int:
+    try:
+        from lde.i18n import locale_for_language, translate
+    except ImportError:
+        # If the helper is run outside a ZenOS image, retain the source text.
+        if len(sys.argv) > 1 and sys.argv[1] not in ("--language", "--locale"):
+            print(sys.argv[1])
+        return 0
+
+    language = selected_language()
+    if len(sys.argv) > 1 and sys.argv[1] == "--language":
+        print(language)
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "--locale":
+        print(locale_for_language(language))
+        return 0
+
+    text = sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read().rstrip("\n")
+    text = text.replace("\\n", "\n")
+    print(translate(text, language))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

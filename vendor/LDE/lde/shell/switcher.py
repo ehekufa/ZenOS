@@ -41,7 +41,7 @@ class WindowSwitcher:
 
         P = theme.px
         pad = P(18)
-        canvas.text((x0 + pad, y0 + pad + P(6)), "Переключение окон",
+        canvas.text((x0 + pad, y0 + pad + P(6)), "Переключатель окон",
                     theme.metric("font_title"), theme.color("text"), bold=True)
         canvas.text((x1 - pad, y0 + pad + P(9)), "Alt+Tab · Enter · Esc",
                     theme.metric("font_small"), theme.color("text_faint"), anchor="ra")

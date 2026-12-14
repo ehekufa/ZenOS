@@ -1,6 +1,6 @@
 # ZenOS Linux website
 
-A static RU/EN landing page for the Alpine Linux x86_64 edition of ZenOS. It uses locally served fonts and artwork; no runtime framework or external service is required.
+A static EN/RU/ES landing page for the Alpine Linux x86_64 edition of ZenOS. English is the default; the selected language can be changed from the header and is saved in browser storage. It uses locally served fonts and artwork; no runtime framework or external service is required.
 
 ## Run locally
 

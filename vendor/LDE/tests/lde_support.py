@@ -87,6 +87,9 @@ class LdeTestCase(unittest.TestCase):
     """База: временный каталог приложений, конфиг и env-переменные."""
 
     def setUp(self):
+        from lde.i18n import clear_language
+
+        clear_language()
         self.tmp = tempfile.TemporaryDirectory(prefix="lde-test-")
         self.root = pathlib.Path(self.tmp.name)
         self.apps_dir = self.root / "applications"

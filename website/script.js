@@ -8,7 +8,7 @@ const copy = {
     "nav.apps": "Приложения",
     "nav.checks": "Проверки",
     "nav.builds": "Сборки",
-    "language.label": "Switch to English",
+    "language.label": "Сменить язык сайта",
     "menu.label": "Открыть меню",
     "menu.close": "Закрыть меню",
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
@@ -33,6 +33,8 @@ const copy = {
     "system.title": "Alpine в основе. Только нужное на старте.",
     "system.titleA": "Alpine в основе.",
     "system.titleB": "Только нужное на старте.",
+    "apps.titleA": "Сначала минимум.",
+    "apps.titleB": "Остальное — через apk.",
     "system.lede": "В установленной системе host glibc 2.44 и glibc-dev сосуществуют с основной musl; совместимость отдельных приложений требует проверки. Основа — Alpine userland, существующая оболочка LDE, Sway-композитор и графический установщик.",
     "system.cardDesktop": "Оболочка LDE",
     "system.cardDesktopCopy": "LDE предоставляет панель, меню приложений и настройки поверх Sway/wlroots; отдельная загрузка desktop при старте не нужна.",
@@ -42,8 +44,6 @@ const copy = {
     "system.cardAppsCopy": "Выбранные программы загружаются из Alpine repositories через apk, не раздувая базовый ISO.",
     "apps.eyebrow": "ПО ТВОЕМУ ВЫБОРУ",
     "apps.title": "Сначала минимум. Остальное — через apk.",
-    "apps.titleA": "Сначала минимум.",
-    "apps.titleB": "Остальное — через apk.",
     "apps.lede": "Каталог оставляет лёгкие варианты рядом с полнофункциональными приложениями. Выбор пакета запускает его установку.",
     "apps.details": "Пакеты и ограничения",
     "apps.web": "Веб",
@@ -64,7 +64,6 @@ const copy = {
     "runtime.graphics": "Software-renderer fallback",
     "runtime.graphicsCopy": "Mesa Gallium включает llvmpipe; если обычный запуск Sway не удаётся, Launcher повторяет запуск с Pixman. Это не заменяет проверку конкретной видеокарты.",
     "checks.eyebrow": "ПРОВЕРКА В CI",
-    "checks.title": "Измеряем образ. Не обещаем на словах.",
     "checks.titleA": "Измеряем образ.",
     "checks.titleB": "Не обещаем на словах.",
     "checks.copy": "Предыдущая ISO-сборка с ядром LTS и полным firmware до добавления glibc APK-репозитория измерена в 595 591 168 байт; обновлённый образ ещё должен пройти новый замер. CI-предел — 750 000 000 байт. QEMU проверяет DHCP, запуск LDE и установку; реальное оборудование требует отдельной проверки.",
@@ -82,7 +81,7 @@ const copy = {
     "nav.apps": "Apps",
     "nav.checks": "Checks",
     "nav.builds": "Builds",
-    "language.label": "Switch to Russian",
+    "language.label": "Change website language",
     "menu.label": "Open menu",
     "menu.close": "Close menu",
     "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
@@ -104,9 +103,10 @@ const copy = {
     "facts.packages": "Alpine packages",
     "facts.iso": "kernel and full firmware",
     "system.eyebrow": "A SMALL BASE",
-    "system.title": "Alpine underneath. Only the essentials at boot.",
     "system.titleA": "Alpine underneath.",
     "system.titleB": "Only the essentials at boot.",
+    "apps.titleA": "Start small.",
+    "apps.titleB": "Add the rest with apk.",
     "system.lede": "The installed system includes host glibc 2.44 and glibc-dev alongside Alpine's main musl libc; individual application compatibility still needs testing. ZenOS includes the existing LDE shell, Sway compositor, and graphical installer.",
     "system.cardDesktop": "LDE desktop shell",
     "system.cardDesktopCopy": "LDE provides the panel, application menu, and settings on Sway/wlroots; no desktop download is needed at boot.",
@@ -116,8 +116,6 @@ const copy = {
     "system.cardAppsCopy": "Selected applications install from Alpine repositories with apk, keeping the base ISO lean.",
     "apps.eyebrow": "CHOOSE WHAT YOU NEED",
     "apps.title": "Start small. Add the rest with apk.",
-    "apps.titleA": "Start small.",
-    "apps.titleB": "Add the rest with apk.",
     "apps.lede": "Lightweight options sit alongside full-featured applications. Selecting a package starts its installation.",
     "apps.details": "Packages and trade-offs",
     "apps.web": "Web",
@@ -138,31 +136,104 @@ const copy = {
     "runtime.graphics": "Software-renderer fallback",
     "runtime.graphicsCopy": "Mesa Gallium includes llvmpipe. If the normal Sway launch fails, the launcher retries with Pixman. This does not replace testing your particular GPU.",
     "checks.eyebrow": "CI CHECKS",
-    "checks.title": "Measure the image. Don't just promise.",
     "checks.titleA": "Measure the image.",
     "checks.titleB": "Don't just promise.",
     "checks.copy": "Before the local glibc APK repository was added, the LTS-kernel/full-firmware ISO measured 595,591,168 bytes; the updated image still needs a new size check. The CI cap is 750,000,000 bytes. QEMU checks DHCP, LDE startup, and installation; real hardware still needs separate testing.",
     "checks.statMeasured": "Measured image (LTS + firmware)",
-    "checks.statCap": "CI cap",
+    "checks.statCap": "CI size cap",
     "checks.action": "View CI and artifacts",
     "footer.note": "An experimental Alpine Linux system. Test the ISO in a virtual machine."
+  },
+  es: {
+    "meta.title": "ZenOS Linux — Alpine x86_64",
+    "meta.description": "ZenOS Linux es un sistema experimental Alpine Linux x86_64 con el escritorio LDE sobre Wayland/Sway.",
+    "brand.home": "ZenOS Linux — volver arriba",
+    "nav.label": "Navegación principal",
+    "nav.system": "Sistema",
+    "nav.apps": "Aplicaciones",
+    "nav.checks": "Pruebas",
+    "nav.builds": "Compilaciones",
+    "language.label": "Cambiar el idioma del sitio",
+    "menu.label": "Abrir menú",
+    "menu.close": "Cerrar menú",
+    "hero.eyebrow": "ALPINE LINUX 3.25 · x86_64",
+    "hero.titleA": "Linux, sin lo superfluo.",
+    "hero.titleB": "Un escritorio a tu manera.",
+    "hero.lede": "ZenOS Linux es un escritorio experimental basado en Alpine, con LDE sobre Wayland/Sway, un kernel LTS de propósito general y firmware completo. La ISO live inicia directamente en el escritorio y permite configurar Wi-Fi desde LDE.",
+    "hero.actionBuilds": "Ver compilaciones",
+    "hero.actionSource": "Código fuente",
+    "hero.note": "CI comprueba cada compilación: tamaño de la ISO, inicio del escritorio e instalación en QEMU.",
+    "profile.label": "Perfil de ZenOS Linux",
+    "profile.caption": "PERFIL DE LA IMAGEN LIVE",
+    "profile.subtitle": "Linux LTS · firmware completo · LDE",
+    "profile.desktop": "LDE · Sway · foot",
+    "profile.tools": "Lanzador · Centro de aplicaciones",
+    "profile.budget": "LÍMITE DE LA ISO",
+    "facts.label": "Características principales",
+    "facts.arch": "arquitectura",
+    "facts.session": "sesión LDE / Sway",
+    "facts.packages": "paquetes Alpine",
+    "facts.iso": "kernel y firmware completo",
+    "system.eyebrow": "UNA BASE LIGERA",
+    "system.titleA": "Alpine como base.",
+    "system.titleB": "Solo lo esencial al iniciar.",
+    "system.lede": "El sistema instalado incluye glibc 2.44 y glibc-dev junto a musl, la libc principal de Alpine; la compatibilidad de cada aplicación requiere pruebas. ZenOS incluye el escritorio LDE existente, el compositor Sway y un instalador gráfico.",
+    "system.cardDesktop": "Escritorio LDE",
+    "system.cardDesktopCopy": "LDE ofrece panel, menú de aplicaciones y ajustes sobre Sway/wlroots; no hace falta descargar un escritorio al iniciar.",
+    "system.cardLauncher": "Lanzador de ZenOS",
+    "system.cardLauncherCopy": "Un menú de recuperación live para configurar la red, abrir el Centro de aplicaciones y usar las herramientas estándar de Alpine.",
+    "system.cardApps": "Centro de aplicaciones",
+    "system.cardAppsCopy": "Las aplicaciones seleccionadas se instalan con apk desde los repositorios de Alpine, sin aumentar la ISO base.",
+    "apps.eyebrow": "ELIGE LO QUE NECESITAS",
+    "apps.title": "Empieza con poco. Añade el resto con apk.",
+    "apps.titleA": "Empieza con poco.",
+    "apps.titleB": "Añade el resto con apk.",
+    "apps.lede": "El catálogo ofrece alternativas ligeras junto a aplicaciones completas. Al elegir un paquete comienza su instalación.",
+    "apps.details": "Paquetes y limitaciones",
+    "apps.web": "Web",
+    "apps.webNote": " ligero, con limitaciones",
+    "apps.webFull": " — navegadores opcionales",
+    "apps.mail": "Correo",
+    "apps.mailNote": " — cliente de terminal",
+    "apps.mailFull": " — cliente de escritorio completo",
+    "apps.chat": "Mensajería",
+    "apps.chatNote": " — XMPP e IRC en la terminal",
+    "apps.media": "Vídeo",
+    "apps.mediaNote": " — reproductor y grabador de pantalla",
+    "apps.mediaFull": " — opcional, instalación mayor",
+    "runtime.eyebrow": "RED Y GRÁFICOS",
+    "runtime.title": "Para equipos cotidianos, con una alternativa.",
+    "runtime.network": "Ethernet y Wi-Fi",
+    "runtime.networkCopy": "NetworkManager gestiona Ethernet y Wi-Fi en el sistema live y en el instalado. El botón de red de LDE abre nmtui.",
+    "runtime.graphics": "Renderizado alternativo por software",
+    "runtime.graphicsCopy": "Mesa Gallium incluye llvmpipe. Si Sway no inicia con el método normal, el lanzador vuelve a intentarlo con Pixman. Esto no sustituye las pruebas con tu GPU concreta.",
+    "checks.eyebrow": "PRUEBAS DE CI",
+    "checks.titleA": "Medimos la imagen.",
+    "checks.titleB": "No hacemos promesas vacías.",
+    "checks.copy": "Antes de añadir el repositorio APK local de glibc, la ISO con kernel LTS y firmware completo medía 595 591 168 bytes; la imagen actualizada aún debe volver a medirse. El límite de CI es 750 000 000 bytes. QEMU comprueba DHCP, el inicio de LDE y la instalación; el hardware real requiere pruebas aparte.",
+    "checks.statMeasured": "ISO medida (LTS + firmware)",
+    "checks.statCap": "Límite de CI",
+    "checks.action": "Ver CI y artefactos",
+    "footer.note": "Un sistema experimental basado en Alpine Linux. Prueba la ISO en una máquina virtual."
   }
+
 };
 
 const languageToggle = document.getElementById("languageToggle");
 const menuToggle = document.getElementById("menuToggle");
 const siteNav = document.getElementById("siteNav");
-let language = "ru";
+const languageOrder = ["en", "ru", "es"];
+let language = "en";
 
 try {
   const saved = localStorage.getItem("zenos-linux-site-language");
-  if (saved === "ru" || saved === "en") language = saved;
+  if (languageOrder.includes(saved)) language = saved;
 } catch (_) {
   // The page remains usable when browser storage is disabled.
 }
 
 function setLanguage(next) {
-  language = next === "en" ? "en" : "ru";
+  language = languageOrder.includes(next) ? next : "en";
   document.documentElement.lang = language;
   document.title = copy[language]["meta.title"];
   document.querySelector('meta[name="description"]')?.setAttribute("content", copy[language]["meta.description"]);
@@ -178,8 +249,10 @@ function setLanguage(next) {
     if (translated) element.setAttribute("aria-label", translated);
   });
   if (languageToggle) {
-    languageToggle.textContent = language === "ru" ? "EN" : "RU";
-    languageToggle.setAttribute("aria-pressed", language === "en" ? "true" : "false");
+    const currentIndex = languageOrder.indexOf(language);
+    const nextLanguage = languageOrder[(currentIndex + 1) % languageOrder.length];
+    languageToggle.textContent = nextLanguage.toUpperCase();
+    languageToggle.setAttribute("title", copy[language]["language.label"]);
   }
   try { localStorage.setItem("zenos-linux-site-language", language); } catch (_) { /* optional */ }
 }
@@ -191,7 +264,10 @@ function closeMenu() {
   siteNav.classList.remove("is-open");
 }
 
-languageToggle?.addEventListener("click", () => setLanguage(language === "ru" ? "en" : "ru"));
+languageToggle?.addEventListener("click", () => {
+  const currentIndex = languageOrder.indexOf(language);
+  setLanguage(languageOrder[(currentIndex + 1) % languageOrder.length]);
+});
 menuToggle?.addEventListener("click", () => {
   const open = menuToggle.getAttribute("aria-expanded") !== "true";
   menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
@@ -206,7 +282,7 @@ document.addEventListener("keydown", (event) => {
 
 setLanguage(language);
 
-/* Reveal on scroll */
+/* Reveal sections as they enter the viewport; keep a no-observer fallback. */
 const revealItems = document.querySelectorAll("[data-reveal]");
 if (revealItems.length) {
   if ("IntersectionObserver" in window) {

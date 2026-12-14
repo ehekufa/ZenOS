@@ -2,7 +2,17 @@
 # Graphical front end for the ZenOS LDE disk installer.
 set -u
 
-TITLE="Установка ZenOS — LDE"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+I18N_HELPER=$SCRIPT_DIR/c-os-i18n
+translate_text() {
+    if [ -x "$I18N_HELPER" ]; then
+        "$I18N_HELPER" "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
+TITLE=$(translate_text "Установка ZenOS — LDE")
 ROOT_HELPER=/usr/local/sbin/c-os-install-root
 TMP_ROOT=${TMPDIR:-/tmp}
 newline='
@@ -17,15 +27,17 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 show_error() {
-    zenity --error --no-markup --title="$TITLE" --width=520 --text="$1" 2>/dev/null || true
+    translated=$(translate_text "$1")
+    zenity --error --no-markup --title="$TITLE" --width=520 --text="$translated" 2>/dev/null || true
 }
 
 show_info() {
-    zenity --info --no-markup --title="$TITLE" --width=560 --text="$1" 2>/dev/null || true
+    translated=$(translate_text "$1")
+    zenity --info --no-markup --title="$TITLE" --width=560 --text="$translated" 2>/dev/null || true
 }
 
 run_with_progress() {
-    progress_text=$1
+    progress_text=$(translate_text "$1")
     shift
     log_file=$UI_TMP/operation.log
     : > "$log_file"
@@ -33,9 +45,12 @@ run_with_progress() {
     "$@" > "$log_file" 2>&1 &
     command_pid=$!
     (
+        last_line=
         while kill -0 "$command_pid" 2>/dev/null; do
             current_line=$(tail -n 1 "$log_file" 2>/dev/null | tr '\r' ' ' | cut -c 1-110)
-            if [ -n "$current_line" ]; then
+            if [ -n "$current_line" ] && [ "$current_line" != "$last_line" ]; then
+                last_line=$current_line
+                current_line=$(translate_text "$current_line")
                 printf '# %s\n' "$current_line"
             fi
             sleep 1
@@ -48,7 +63,22 @@ run_with_progress() {
     command_status=$?
     if [ "$command_status" -ne 0 ]; then
         details=$(tail -n 20 "$log_file" 2>/dev/null | tr '\r' '\n')
-        show_error "$progress_text не удалось выполнить.\n\nПоследние сообщения:\n$details"
+        translated_details=
+        details_first=1
+        while IFS= read -r details_line; do
+            details_line=$(translate_text "$details_line")
+            if [ "$details_first" -eq 0 ]; then
+                translated_details="$translated_details
+"
+            fi
+            translated_details="$translated_details$details_line"
+            details_first=0
+        done <<EOF
+$details
+EOF
+        failure_text=$(translate_text "не удалось выполнить.")
+        last_messages=$(translate_text "Последние сообщения:")
+        show_error "$progress_text $failure_text\n\n$last_messages\n$translated_details"
         return 1
     fi
     return 0
@@ -91,6 +121,7 @@ select_disk() {
         fi
         model=$(cat "$sys_disk/device/model" 2>/dev/null | tr '\n|' '  ' || true)
         [ -n "$model" ] || model="Виртуальный диск"
+        model=$(translate_text "$model")
 
         set -- "$@" "$first" "$device" "$size" "$model"
         first=false
@@ -103,8 +134,8 @@ select_disk() {
 
     selected_disk=$(zenity --list --radiolist --no-markup \
         --title="$TITLE" --width=720 --height=420 \
-        --text="Выберите диск. Все данные на выбранном диске будут удалены." \
-        --column="Выбрать" --column="Устройство" --column="Размер" --column="Модель" \
+        --text="$(translate_text "Выберите диск. Все данные на выбранном диске будут удалены.")" \
+        --column="$(translate_text "Выбрать")" --column="$(translate_text "Устройство")" --column="$(translate_text "Размер")" --column="$(translate_text "Модель")" \
         --print-column=2 "$@") || return 1
     [ -n "$selected_disk" ] || return 1
     printf '%s\n' "$selected_disk"
@@ -118,11 +149,11 @@ select_install_mode() {
 
     zenity --list --radiolist --no-markup \
         --title="$TITLE" --width=760 --height=340 \
-        --text="Выберите способ установки. Полная установка удалит все разделы диска. Dual boot требует заранее подготовленного GPT Linux-раздела и EFI-раздела Windows." \
-        --column="Выбрать" --column="Режим" --column="Что будет сделано" \
+        --text="$(translate_text "Выберите способ установки. Полная установка удалит все разделы диска. Dual boot требует заранее подготовленного GPT Linux-раздела и EFI-раздела Windows.")" \
+        --column="$(translate_text "Выбрать")" --column="$(translate_text "Режим")" --column="$(translate_text "Что будет сделано")" \
         --print-column=2 \
-        true full-disk "Полностью очистить отдельный диск" \
-        false dualboot "Установить рядом с Windows в выбранный Linux-раздел"
+        true full-disk "$(translate_text "Полностью очистить отдельный диск")" \
+        false dualboot "$(translate_text "Установить рядом с Windows в выбранный Linux-раздел")"
 }
 
 select_dualboot_root() {
@@ -139,6 +170,7 @@ select_dualboot_root() {
     first=true
     while IFS='|' read -r partition size disk model filesystem; do
         [ -n "$partition" ] || continue
+        model=$(translate_text "$model")
         set -- "$@" "$first" "$partition" "$size" "$disk" "$model" "$filesystem"
         first=false
     done <<EOF
@@ -148,9 +180,9 @@ EOF
 
     selected_partition=$(zenity --list --radiolist --no-markup \
         --title="$TITLE" --width=900 --height=480 \
-        --text="Выберите только заранее выделенный Linux-раздел. Именно этот раздел будет отформатирован; таблица разделов не изменится." \
-        --column="Выбрать" --column="Linux-раздел" --column="Размер" \
-        --column="Диск" --column="Модель" --column="Файловая система" \
+        --text="$(translate_text "Выберите только заранее выделенный Linux-раздел. Именно этот раздел будет отформатирован; таблица разделов не изменится.")" \
+        --column="$(translate_text "Выбрать")" --column="$(translate_text "Linux-раздел")" --column="$(translate_text "Размер")" \
+        --column="$(translate_text "Диск")" --column="$(translate_text "Модель")" --column="$(translate_text "Файловая система")" \
         --print-column=2 "$@") || return 1
     [ -n "$selected_partition" ] || return 1
     printf '%s\n' "$selected_partition"
@@ -171,6 +203,7 @@ select_dualboot_esp() {
     first=true
     while IFS='|' read -r partition size disk model; do
         [ -n "$partition" ] || continue
+        model=$(translate_text "$model")
         set -- "$@" "$first" "$partition" "$size" "$disk" "$model"
         first=false
     done <<EOF
@@ -180,9 +213,9 @@ EOF
 
     selected_partition=$(zenity --list --radiolist --no-markup \
         --title="$TITLE" --width=820 --height=420 \
-        --text="Выберите ESP на том же диске. Она будет подключена без форматирования; Windows-файлы и EFI/BOOT/BOOTX64.EFI сохраняются." \
-        --column="Выбрать" --column="EFI-раздел" --column="Размер" \
-        --column="Диск" --column="Модель" --print-column=2 "$@") || return 1
+        --text="$(translate_text "Выберите ESP на том же диске. Она будет подключена без форматирования; Windows-файлы и EFI/BOOT/BOOTX64.EFI сохраняются.")" \
+        --column="$(translate_text "Выбрать")" --column="$(translate_text "EFI-раздел")" --column="$(translate_text "Размер")" \
+        --column="$(translate_text "Диск")" --column="$(translate_text "Модель")" --print-column=2 "$@") || return 1
     [ -n "$selected_partition" ] || return 1
     printf '%s\n' "$selected_partition"
 }
@@ -198,8 +231,8 @@ main() {
     fi
 
     if ! zenity --question --no-markup --title="$TITLE" --width=600 \
-        --ok-label="Продолжить" --cancel-label="Закрыть" \
-        --text="Установщик подготовит Alpine Linux с оболочкой LDE, экраном входа greetd, NetworkManager и базовыми приложениями. Для установки нужен Интернет по Ethernet или Wi-Fi; системные пакеты будут загружены. Firefox и другие дополнительные программы можно поставить после установки.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить ZenOS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB."; then
+        --ok-label="$(translate_text "Продолжить")" --cancel-label="$(translate_text "Закрыть")" \
+        --text="$(translate_text "Установщик подготовит Alpine Linux с оболочкой LDE, экраном входа greetd, NetworkManager и базовыми приложениями. Для установки нужен Интернет по Ethernet или Wi-Fi; системные пакеты будут загружены. Firefox и другие дополнительные программы можно поставить после установки.\n\nМожно полностью очистить отдельный диск или, при загрузке ISO в режиме UEFI, установить ZenOS в заранее подготовленный GPT Linux-раздел рядом с Windows. В dual-boot режиме таблица разделов не меняется: форматируется только выбранный Linux-раздел, а EFI System Partition не форматируется.\n\nДля рабочего стола рекомендуется выделить не менее 12 GiB.")"; then
         return 0
     fi
 
@@ -227,10 +260,10 @@ main() {
     esac
 
     form_values=$(zenity --forms --no-markup --title="$TITLE" --width=560 \
-        --text="Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами." \
-        --add-entry="Ваше имя" \
-        --add-entry="Логин (например, user)" \
-        --add-entry="Имя компьютера (например, zenos-pc)" \
+        --text="$(translate_text "Создайте первую учетную запись для рабочего стола LDE.\n\nЛогин и имя компьютера — строчными латинскими буквами.")" \
+        --add-entry="$(translate_text "Ваше имя")" \
+        --add-entry="$(translate_text "Логин (например, user)")" \
+        --add-entry="$(translate_text "Имя компьютера (например, zenos-pc)")" \
         --separator='|') || return 0
 
     IFS='|' read -r full_name username hostname <<EOF
@@ -268,7 +301,7 @@ EOF
     }
 
     password=$(zenity --password --no-markup --title="$TITLE" \
-        --text="Придумайте пароль для учетной записи администратора.") || return 0
+        --text="$(translate_text "Придумайте пароль для учетной записи администратора.")") || return 0
     [ "${#password}" -ge 8 ] || {
         show_error "Пароль должен содержать не менее 8 символов."
         unset password
@@ -287,7 +320,7 @@ EOF
             ;;
     esac
     password_confirm=$(zenity --password --no-markup --title="$TITLE" \
-        --text="Введите пароль еще раз.") || {
+        --text="$(translate_text "Введите пароль еще раз.")") || {
         unset password
         return 0
     }
@@ -299,16 +332,28 @@ EOF
     unset password_confirm
 
     if [ "$install_mode" = full-disk ]; then
+        disk_warning=$(translate_text "Будет полностью очищен диск")
+        install_summary=$(translate_text "Установятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета.")
+        confirmation_text=$(printf '%s %s.\n\n%s' "$disk_warning" "$disk" "$install_summary")
         if ! zenity --question --no-markup --title="$TITLE" --width=600 \
-            --ok-label="Начать установку" --cancel-label="Назад" \
-            --text="Будет полностью очищен диск $disk.\n\nУстановятся Alpine Linux, оболочка LDE, экран входа greetd, Firefox и базовые приложения (Thunar, Mousepad, Xarchiver). Загрузка может занять некоторое время и зависит от скорости Интернета."; then
+            --ok-label="$(translate_text "Начать установку")" --cancel-label="$(translate_text "Назад")" \
+            --text="$confirmation_text"; then
             unset password
             return 0
         fi
     else
+        plan_intro=$(translate_text "Проверьте план установки.")
+        format_intro=$(translate_text "Будет отформатирован только Linux-раздел")
+        format_note=$(translate_text "(ext4); все данные на нём будут удалены.")
+        preserve_intro=$(translate_text "Без изменений останутся таблица разделов, остальные разделы, EFI System Partition")
+        preserve_note=$(translate_text "и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. ZenOS добавит собственный загрузчик только в EFI/ZenOS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись ZenOS в UEFI. В меню GRUB будет пункт Windows Boot Manager.")
+        security_note=$(translate_text "ESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного ZenOS необходимо отключить. Продолжить?")
+        confirmation_text=$(printf '%s\n\n%s %s %s\n\n%s %s %s\n\n%s' \
+            "$plan_intro" "$format_intro" "$root_partition" "$format_note" \
+            "$preserve_intro" "$esp_partition" "$preserve_note" "$security_note")
         if ! zenity --question --no-markup --title="$TITLE" --width=720 \
-            --ok-label="Отформатировать выбранный раздел" --cancel-label="Назад" \
-            --text="Проверьте план установки.\n\nБудет отформатирован только Linux-раздел $root_partition (ext4); все данные на нём будут удалены.\n\nБез изменений останутся таблица разделов, остальные разделы, EFI System Partition $esp_partition и файлы Windows, включая EFI/Microsoft/Boot/bootmgfw.efi. ZenOS добавит собственный загрузчик только в EFI/ZenOS, проверит, что EFI/BOOT/BOOTX64.EFI не изменился, и добавит отдельную запись ZenOS в UEFI. В меню GRUB будет пункт Windows Boot Manager.\n\nESP не форматируется; переразметки диска не будет. Secure Boot для загрузки неподписанного ZenOS необходимо отключить. Продолжить?"; then
+            --ok-label="$(translate_text "Отформатировать выбранный раздел")" --cancel-label="$(translate_text "Назад")" \
+            --text="$confirmation_text"; then
             unset password
             return 0
         fi
@@ -347,9 +392,10 @@ EOF
     else
         completion_text="Установка завершена. После перезагрузки извлеките ISO из виртуального привода и войдите в LDE под созданной учетной записью. Перезагрузить сейчас?"
     fi
+    completion_text=$(translate_text "$completion_text")
     if [ "$(id -un 2>/dev/null || true)" = c-os-live ]; then
         if zenity --question --no-markup --title="$TITLE" --width=620 \
-            --ok-label="Перезагрузить" --cancel-label="Позже" \
+            --ok-label="$(translate_text "Перезагрузить")" --cancel-label="$(translate_text "Позже")" \
             --text="$completion_text"; then
             doas "$ROOT_HELPER" --reboot || show_error "Не удалось перезагрузить систему автоматически. Перезагрузите ее из меню питания."
         else

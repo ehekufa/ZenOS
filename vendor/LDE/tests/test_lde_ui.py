@@ -358,7 +358,8 @@ class QuickSettingsTests(LdeTestCase):
         unavailable = self.find_hit(desktop, "slider.unavailable")
         self.assertIsNotNone(unavailable, "недоступный ползунок должен быть кликабелен")
         self.click_hit(desktop, "slider.unavailable", unavailable.data)
-        self.assertIn("недоступно", desktop.state.toast_text)
+        # Fresh installs default to English, so the feedback is localized too.
+        self.assertIn("unavailable", desktop.state.toast_text)
 
     def test_settings_button_opens_settings(self):
         desktop = self.desktop()

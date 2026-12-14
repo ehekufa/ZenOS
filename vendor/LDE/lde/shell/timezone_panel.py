@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as _dt
 
+from lde.i18n import city_name, country_name
 from lde.render import map as map_render
 from lde.render import widgets
 from lde.render.canvas import Canvas
@@ -99,7 +100,7 @@ class TimezonePanel:
 
         map_hint_y = map_box[3] + P(8)
         if selected:
-            caption = f"{tz.human_country(selected)} · зон: {len(self.index.by_country(selected))}"
+            caption = f"{country_name(selected)} · зон: {len(self.index.by_country(selected))}"
         else:
             caption = "Нажмите на страну или найдите город поиском"
         canvas.ellipsized((map_box[0], map_hint_y), caption,
@@ -192,7 +193,7 @@ class TimezonePanel:
             heading = f"Найдено: {len(rows)}" if rows else "Ничего не найдено"
         elif selected_country:
             rows = self.index.by_country(selected_country)
-            heading = f"{tz.human_country(selected_country)} · {len(rows)}"
+            heading = f"{country_name(selected_country)} · зон: {len(rows)}"
         else:
             rows = list(self.index.zones)
             heading = "Все зоны"
@@ -362,8 +363,8 @@ class TimezonePanel:
 
 
 def _label(zone) -> str:
-    """«Мариехамн · Аландские острова» — без латинских кодов."""
-    return f"{tz.human_city(zone.city)} · {tz.human_country(zone.cc)}"
+    """Localized city/country label without opaque IANA codes."""
+    return f"{city_name(zone)} · {country_name(zone.cc)}"
 
 
 class _Group:

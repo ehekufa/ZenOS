@@ -2,8 +2,13 @@
 Type=Application
 Name=LDE Настройки
 Name[en]=LDE Settings
+Name[es]=Ajustes de LDE
 GenericName=Параметры рабочего стола
+GenericName[en]=Desktop settings
+GenericName[es]=Ajustes del escritorio
 Comment=Оформление, панель и поведение LDE
+Comment[en]=Configure the LDE appearance, panel, and behavior
+Comment[es]=Configura la apariencia, el panel y el comportamiento de LDE
 Exec=lde-settings
 Icon=preferences-desktop-theme
 Terminal=false

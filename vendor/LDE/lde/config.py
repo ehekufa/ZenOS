@@ -12,6 +12,7 @@ import os
 import pathlib
 import tempfile
 
+from . import i18n
 from .theme import ACCENTS, SHELL_POSITIONS, THEMES, WALLPAPERS, Theme
 
 DEFAULTS = {
@@ -27,6 +28,7 @@ DEFAULTS = {
     "behavior": {
         "timezone": "UTC",
         "timezone_applied": False,
+        "language": i18n.DEFAULT_LANGUAGE,
         "first_run": True,
         "autohide_menu": True,
         "super_opens_menu": True,
@@ -80,6 +82,8 @@ def _validate(settings: dict) -> dict:
     if panel["position"] not in SHELL_POSITIONS:
         panel["position"] = DEFAULTS["panel"]["position"]
     behavior = settings["behavior"]
+    if behavior["language"] not in i18n.LANGUAGES:
+        behavior["language"] = i18n.DEFAULT_LANGUAGE
     behavior["workspace_count"] = max(1, min(8, int(behavior["workspace_count"])))
     # Пояс проверяется по tzdata: битая строка не должна ломать оболочку.
     from .system.timezones import system_timezone, validate_zone
@@ -109,6 +113,8 @@ class Settings:
             return False
         self.data[section][key] = value
         self.data = _validate(self.data)
+        if section == "behavior" and key == "language":
+            i18n.set_language(self.data["behavior"]["language"])
         self.save()
         for listener in list(self._listeners):
             listener(self)
@@ -148,6 +154,7 @@ class Settings:
             zone = system_timezone()[0]
             if zone and validate_zone(zone):
                 self.data["behavior"]["timezone"] = zone
+        i18n.set_language(self.data["behavior"]["language"])
 
     def save(self) -> None:
         try:
@@ -162,6 +169,7 @@ class Settings:
 
     def reset(self) -> None:
         self.data = jsonable_defaults()
+        i18n.set_language(self.data["behavior"]["language"])
         self.save()
         for listener in list(self._listeners):
             listener(self)

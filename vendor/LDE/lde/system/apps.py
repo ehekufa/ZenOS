@@ -185,7 +185,13 @@ def parse_desktop_file(path: pathlib.Path) -> App | None:
 
 
 def language_tag() -> str:
-    """Текущий язык интерфейса: LC_ALL → LC_MESSAGES → LANG, нормализованный."""
+    """Текущий язык интерфейса, с приоритетом надёжно сохранённой настройке LDE."""
+    from lde.i18n import current_language, language_is_explicit
+
+    if language_is_explicit():
+        from lde.i18n import locale_for_language
+
+        return locale_for_language().split(".", 1)[0]
     for name in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
         value = (os.environ.get(name) or "").strip()
         if value:
